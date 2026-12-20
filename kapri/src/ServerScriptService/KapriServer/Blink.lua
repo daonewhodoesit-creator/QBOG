@@ -46,9 +46,19 @@ function Blink.clampPath(character, from, to)
 	if dir.Magnitude < 0.1 then
 		return to
 	end
-	local hit = workspace:Raycast(from, dir, rayParams(character))
-	if hit then
-		return hit.Position - dir.Unit * 2
+	-- only walls stop a blink; Kapri passes straight through bodies
+	local params = rayParams(character)
+	for _ = 1, 8 do
+		local hit = workspace:Raycast(from, dir, params)
+		if not hit then
+			return to
+		end
+		local model = hit.Instance:FindFirstAncestorOfClass("Model")
+		if model and model:FindFirstChildOfClass("Humanoid") then
+			params:AddToFilter(model)
+		else
+			return hit.Position - dir.Unit * 2
+		end
 	end
 	return to
 end
