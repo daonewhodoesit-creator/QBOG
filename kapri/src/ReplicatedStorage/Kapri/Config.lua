@@ -1,0 +1,105 @@
+-- ReplicatedStorage.Kapri.Config (ModuleScript)
+-- Every number you'd want to tune for Kapri lives here. No logic.
+
+local Config = {}
+
+----------------------------------------------------------------------
+-- ANIMATION IDS  (PLACEHOLDERS)
+-- Leave a value as "" and the game builds that animation from
+-- AnimationData at runtime. That only works in Studio playtests.
+-- For a published game: upload each KeyframeSequence in
+-- ServerStorage.KapriAnimations (right-click > Save to Roblox) and
+-- paste the id here, e.g. "rbxassetid://1234567890".
+----------------------------------------------------------------------
+Config.AnimationIds = {
+	TeleportDash       = "", -- PLACEHOLDER
+	AirTeleport        = "", -- PLACEHOLDER
+	BehindTeleport     = "", -- PLACEHOLDER
+	TeleportStrike     = "", -- PLACEHOLDER
+	CounterStance      = "", -- PLACEHOLDER
+	CounterStrike      = "", -- PLACEHOLDER
+	RapidTeleportCombo = "", -- PLACEHOLDER
+	TeleportExecution  = "", -- PLACEHOLDER
+	TKGrab             = "", -- PLACEHOLDER
+	TKSlam             = "", -- PLACEHOLDER
+	TKThrow            = "", -- PLACEHOLDER
+	ObjectBarrage      = "", -- PLACEHOLDER
+	ForcePush          = "", -- PLACEHOLDER
+	ForceCrush         = "", -- PLACEHOLDER
+	FloatingCombo      = "", -- PLACEHOLDER
+	BarrierHold        = "", -- PLACEHOLDER
+	GravityDrop        = "", -- PLACEHOLDER
+	SkywardAmbush      = "", -- PLACEHOLDER
+	PhantomOrbit       = "", -- PLACEHOLDER
+	ReversePull        = "", -- PLACEHOLDER
+	Singularity        = "", -- PLACEHOLDER
+}
+
+----------------------------------------------------------------------
+-- ABILITIES: key, animation, cooldown (s), range (studs)
+----------------------------------------------------------------------
+Config.Abilities = {
+	-- Teleportation
+	TeleportDash       = { key = Enum.KeyCode.Q,     anim = "TeleportDash",       cooldown = 1.2, range = 24 },
+	AirTeleport        = { key = nil,                anim = "AirTeleport",        cooldown = 1.2, range = 16 }, -- Q while airborne
+	BehindTeleport     = { key = Enum.KeyCode.E,     anim = "BehindTeleport",     cooldown = 3,   range = 40 },
+	TeleportStrike     = { key = Enum.KeyCode.R,     anim = "TeleportStrike",     cooldown = 3,   range = 40 },
+	TeleportCounter    = { key = Enum.KeyCode.F,     anim = "CounterStance",      cooldown = 4,   range = 0  },
+	RapidTeleportCombo = { key = Enum.KeyCode.T,     anim = "RapidTeleportCombo", cooldown = 8,   range = 30 },
+	TeleportExecution  = { key = Enum.KeyCode.X,     anim = "TeleportExecution",  cooldown = 12,  range = 40 },
+	-- Telekinesis
+	TKGrab             = { key = Enum.KeyCode.Z,     anim = "TKGrab",             cooldown = 3,   range = 45 },
+	TKSlam             = { key = Enum.KeyCode.One,   anim = "TKSlam",             cooldown = 5,   range = 45 },
+	TKThrow            = { key = Enum.KeyCode.Two,   anim = "TKThrow",            cooldown = 5,   range = 45 },
+	ObjectBarrage      = { key = Enum.KeyCode.Three, anim = "ObjectBarrage",      cooldown = 7,   range = 80 },
+	ForcePush          = { key = Enum.KeyCode.Four,  anim = "ForcePush",          cooldown = 4,   range = 16 },
+	ForceCrush         = { key = Enum.KeyCode.Five,  anim = "ForceCrush",         cooldown = 8,   range = 45 },
+	FloatingCombo      = { key = Enum.KeyCode.Six,   anim = "FloatingCombo",      cooldown = 8,   range = 25 },
+	TKBarrier          = { key = Enum.KeyCode.B,     anim = "BarrierHold",        cooldown = 5,   range = 0, hold = true, maxDuration = 4 },
+	-- Combined
+	GravityDrop        = { key = Enum.KeyCode.C,     anim = "GravityDrop",        cooldown = 9,   range = 40 },
+	SkywardAmbush      = { key = Enum.KeyCode.V,     anim = "SkywardAmbush",      cooldown = 9,   range = 25 },
+	PhantomOrbit       = { key = Enum.KeyCode.G,     anim = "PhantomOrbit",       cooldown = 10,  range = 40 },
+	ReversePull        = { key = Enum.KeyCode.H,     anim = "ReversePull",        cooldown = 8,   range = 45 },
+	Singularity        = { key = Enum.KeyCode.Y,     anim = "Singularity",        cooldown = 20,  range = 30 },
+}
+
+----------------------------------------------------------------------
+-- DAMAGE (used only by the server ability/hit code)
+----------------------------------------------------------------------
+Config.Damage = {
+	BehindStrike   = 14,
+	TeleportStrike = 16,
+	CounterStrike  = 18,
+	RapidHit       = 5,
+	RapidFinal     = 14,
+	Execution      = 40,
+	GrabDrop       = 6,
+	Slam           = 22,
+	Throw          = 15,
+	Rock           = 9,
+	Push           = 10,
+	Crush          = 30,
+	FloatHit       = 6,
+	FloatLaunch    = 12,
+	GravityDrop    = 28,
+	SkywardKick    = 22,
+	OrbitHit       = 5,
+	OrbitCrush     = 20,
+	ReverseLaunch  = 20,
+	SingularityHit = 6,
+	SingularityBoom= 30,
+}
+
+-- Movement while casting: Kapri barely moves, everything comes to him.
+Config.CastWalkSpeed = 4
+Config.NormalWalkSpeed = 16
+
+-- Visual theme
+Config.Colors = {
+	Primary = Color3.fromRGB(150, 90, 255),
+	Core    = Color3.fromRGB(235, 220, 255),
+	Dark    = Color3.fromRGB(45, 10, 90),
+}
+
+return Config

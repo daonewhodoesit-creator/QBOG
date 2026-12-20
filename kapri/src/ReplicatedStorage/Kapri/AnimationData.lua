@@ -1,0 +1,508 @@
+-- ReplicatedStorage.Kapri.AnimationData (ModuleScript)
+-- Hand-keyed R15 poses for every Kapri animation.
+--
+-- Joint values: { pitchX, yawY, rollZ, offsetX, offsetY, offsetZ }  (degrees / studs)
+-- R15 joint-space conventions used below:
+--   Arms : +X raises the arm forward. Right arm +Z swings it out to the side (left arm -Z).
+--          With the arm raised forward (X = 90), Z sweeps it sideways: right arm -Z = across the body.
+--   Elbow: +X bends the forearm forward.   Wrist: +X bends the hand back (palm push).
+--   Legs : +X brings the thigh forward.   Knee: -X bends it.   Right leg +Z = out to the side.
+--   Torso: UpperTorso -X leans forward, +Y turns left.   LowerTorso offsetY lowers the hips.
+--   Head : +X looks up, +Y looks left.
+--
+-- Each keyframe inherits the previous keyframe's full pose, so list only the joints that change.
+-- reset = true starts that keyframe from STANCE.
+-- e = easing INTO THE NEXT keyframe: "smooth" (default), "snap" (accelerate into an impact),
+--     "settle" (fast out, soft stop), "linear", "hold".
+-- m = KeyframeMarkers on this frame. The server times teleports, hits and lifts off these,
+--     so animation and gameplay share one clock.
+
+local Data = {}
+
+local function join(...)
+	local out = {}
+	for _, t in ipairs({ ... }) do
+		for k, v in pairs(t) do
+			out[k] = v
+		end
+	end
+	return out
+end
+
+----------------------------------------------------------------------
+-- Shared poses
+----------------------------------------------------------------------
+-- Kapri's neutral: tall, relaxed, right hand slightly lifted like he is
+-- always holding something invisible.
+local STANCE = {
+	LT = { 0, 0, 0, 0, -0.1, 0 },
+	UT = { 2, -8, 0 }, H = { -2, 8, 0 },
+	RUA = { 14, 0, 10 }, RLA = { 26, 0, 0 }, RH = { -8, 0, 0 },
+	LUA = { 6, 0, -8 }, LLA = { 14, 0, 0 }, LH = { 0, 0, 0 },
+	RUL = { 6, 0, 2 }, RLL = { -10, 0, 0 }, RF = { 4, 0, 0 },
+	LUL = { 4, 0, -2 }, LLL = { -8, 0, 0 }, LF = { 4, 0, 0 },
+}
+Data.STANCE = STANCE
+
+local STAND = { RUL = { 6, 0, 2 }, RLL = { -10, 0, 0 }, RF = { 4, 0, 0 }, LUL = { 4, 0, -2 }, LLL = { -8, 0, 0 }, LF = { 4, 0, 0 } }
+local CROUCH = { RUL = { 35, 0, 4 }, RLL = { -60, 0, 0 }, RF = { 25, 0, 0 }, LUL = { 30, 0, -4 }, LLL = { -55, 0, 0 }, LF = { 25, 0, 0 } }
+local DEEP = { RUL = { 75, 0, 8 }, RLL = { -110, 0, 0 }, RF = { 35, 0, 0 }, LUL = { 22, 0, -25 }, LLL = { -80, 0, 0 }, LF = { 58, 0, 0 } }
+local TUCK = { RUL = { 65, 0, 4 }, RLL = { -100, 0, 0 }, RF = { 20, 0, 0 }, LUL = { 78, 0, -4 }, LLL = { -108, 0, 0 }, LF = { 20, 0, 0 } }
+local LUNGE_L = { LUL = { 55, 0, 0 }, LLL = { -45, 0, 0 }, LF = { -5, 0, 0 }, RUL = { -30, 0, 4 }, RLL = { -25, 0, 0 }, RF = { 25, 0, 0 } }
+-- Compact "folding into nothing" pose used on every Vanish frame.
+local VANISH = {
+	UT = { -12, 0, 0 }, H = { -10, 0, 0 },
+	RUA = { 35, 0, -30 }, RLA = { 115, 0, 0 }, RH = { 0, 0, 0 },
+	LUA = { 35, 0, 30 }, LLA = { 115, 0, 0 }, LH = { 0, 0, 0 },
+}
+
+-- Strike shapes reused by the multi-hit moves.
+local JAB = { UT = { -12, 32, 0 }, H = { 0, -20, 0 }, RUA = { 90, 0, -6 }, RLA = { 4, 0, 0 }, RH = { 10, 0, 0 }, LUA = { 50, 0, -10 }, LLA = { 95, 0, 0 } }
+local HOOK = { UT = { -10, -42, 0 }, H = { 0, 25, 0 }, LUA = { 85, 0, 48 }, LLA = { 80, 0, 0 }, RUA = { 40, 0, 20 }, RLA = { 100, 0, 0 } }
+local KNEE = { LT = { -6, 0, 0, 0, 0.3, 0 }, UT = { -22, 0, 0 }, RUL = { 100, 0, 0 }, RLL = { -115, 0, 0 }, RF = { 20, 0, 0 }, LUA = { 60, 0, -20 }, LLA = { 60, 0, 0 }, RUA = { 60, 0, 20 }, RLA = { 60, 0, 0 } }
+local BACKFIST = { LT = { 0, -60, 0, 0, -0.2, 0 }, UT = { -6, -40, 0 }, H = { 0, 40, 0 }, RUA = { 80, 0, 72 }, RLA = { 15, 0, 0 }, LUA = { 30, 0, -20 }, LLA = { 70, 0, 0 } }
+local DOUBLE_PALM = { LT = { -6, 0, 0, 0, -0.35, 0 }, UT = { -22, 0, 0 }, H = { 8, 0, 0 }, RUA = { 90, 0, -8 }, RLA = { 0, 0, 0 }, RH = { 55, 0, 0 }, LUA = { 90, 0, 8 }, LLA = { 0, 0, 0 }, LH = { 55, 0, 0 } }
+local PALM_R = { UT = { -12, 35, 0 }, H = { 0, -20, 0 }, RUA = { 92, 0, 0 }, RLA = { 0, 0, 0 }, RH = { 55, 0, 0 }, LUA = { -30, 0, -20 }, LLA = { 50, 0, 0 } }
+local PALM_L = { UT = { -12, -35, 0 }, H = { 0, 20, 0 }, LUA = { 92, 0, 0 }, LLA = { 0, 0, 0 }, LH = { 55, 0, 0 }, RUA = { -30, 0, 20 }, RLA = { 50, 0, 0 } }
+-- Telekinetic "holding something heavy in the air" hand.
+local TK_HOLD = { UT = { 6, 15, 0 }, H = { 8, -10, 0 }, RUA = { 108, 0, 0 }, RLA = { 8, 0, 0 }, RH = { -25, 0, 0 } }
+
+----------------------------------------------------------------------
+-- TELEPORTATION
+----------------------------------------------------------------------
+Data.TeleportDash = {
+	priority = "Action", fadeIn = 0.05, fadeOut = 0.2,
+	keyframes = {
+		{ t = 0, reset = true, e = "snap" },
+		-- anticipation: drop the hips, arms flick back
+		{ t = 0.09, e = "linear", p = join(CROUCH, {
+			LT = { -8, 0, 0, 0, -0.45, 0 }, UT = { -22, 0, 0 }, H = { 14, 0, 0 },
+			RUA = { -35, 0, 18 }, RLA = { 30, 0, 0 }, LUA = { -35, 0, -18 }, LLA = { 30, 0, 0 },
+		}) },
+		-- stretched into the blink
+		{ t = 0.15, e = "linear", m = { "Vanish" }, p = {
+			LT = { -25, 0, 0, 0, -0.2, -0.6 }, UT = { -15, 0, 0 },
+			RUA = { -70, 0, 12 }, RLA = { 10, 0, 0 }, LUA = { -70, 0, -12 }, LLA = { 10, 0, 0 },
+			RUL = { -25, 0, 0 }, RLL = { -20, 0, 0 }, RF = { -10, 0, 0 }, LUL = { 45, 0, 0 }, LLL = { -30, 0, 0 }, LF = { 0, 0, 0 },
+		} },
+		-- arrive low, sliding to a stop with one hand trailing
+		{ t = 0.22, e = "settle", m = { "Appear" }, p = join(DEEP, {
+			LT = { -12, 10, 0, 0, -0.8, 0 }, UT = { -20, -12, 0 }, H = { 20, 10, 0 },
+			RUA = { 30, 0, 25 }, RLA = { 40, 0, 0 }, LUA = { -30, 0, -35 }, LLA = { 20, 0, 0 },
+		}) },
+		{ t = 0.42, p = join(CROUCH, {
+			LT = { -4, 6, 0, 0, -0.35, 0 }, UT = { -6, -6, 0 }, H = { 6, 4, 0 },
+			RUA = { 18, 0, 14 }, RLA = { 28, 0, 0 }, LUA = { 0, 0, -14 }, LLA = { 18, 0, 0 },
+		}) },
+		{ t = 0.7, reset = true, m = { "End" } },
+	},
+}
+
+Data.AirTeleport = {
+	priority = "Action", fadeIn = 0.05, fadeOut = 0.25,
+	keyframes = {
+		{ t = 0, e = "snap", p = join(STANCE, TUCK, {
+			LT = { 10, 0, 0 }, RUA = { 40, 0, 40 }, LUA = { 40, 0, -40 }, RLA = { 60, 0, 0 }, LLA = { 60, 0, 0 },
+		}) },
+		{ t = 0.08, e = "linear", m = { "Vanish" }, p = {
+			LT = { 0, 0, 0 }, UT = { 6, 0, 0 }, H = { 12, 0, 0 },
+			RUA = { 170, 0, 10 }, RLA = { 5, 0, 0 }, LUA = { 170, 0, -10 }, LLA = { 5, 0, 0 },
+			RUL = { -5, 0, 0 }, RLL = { -5, 0, 0 }, RF = { -20, 0, 0 }, LUL = { -5, 0, 0 }, LLL = { -5, 0, 0 }, LF = { -20, 0, 0 },
+		} },
+		-- re-form floating, arms open, one knee drawn up
+		{ t = 0.14, e = "settle", m = { "Appear" }, p = {
+			UT = { 8, 0, 0 }, H = { -6, 0, 0 },
+			RUA = { 20, 0, 70 }, RLA = { 12, 0, 0 }, RH = { -20, 0, 0 }, LUA = { 20, 0, -70 }, LLA = { 12, 0, 0 }, LH = { -20, 0, 0 },
+			RUL = { 55, 0, 6 }, RLL = { -85, 0, 0 }, RF = { 20, 0, 0 }, LUL = { 0, 0, -4 }, LLL = { -15, 0, 0 }, LF = { 25, 0, 0 },
+		} },
+		{ t = 0.35, p = { UT = { 4, 0, 0 }, RUA = { 16, 0, 45 }, LUA = { 16, 0, -45 } } },
+		{ t = 0.55, reset = true, m = { "End" } },
+	},
+}
+
+Data.BehindTeleport = {
+	priority = "Action2", fadeIn = 0.06, fadeOut = 0.25,
+	keyframes = {
+		{ t = 0, reset = true, e = "snap" },
+		-- two-finger flick: "you're already late"
+		{ t = 0.1, e = "linear", p = { UT = { 0, -15, 0 }, H = { -5, 15, 0 }, RUA = { 75, 0, -10 }, RLA = { 70, 0, 0 }, RH = { 0, 0, -10 } } },
+		{ t = 0.18, e = "linear", m = { "Vanish" }, p = VANISH },
+		-- appear behind, coiled low, palm cocked
+		{ t = 0.26, e = "smooth", m = { "Appear" }, p = join(DEEP, {
+			LT = { -6, -30, 0, 0, -0.6, 0 }, UT = { -15, -25, 0 }, H = { 5, 40, 0 },
+			RUA = { -35, 0, 35 }, RLA = { 100, 0, 0 }, RH = { 30, 0, 0 }, LUA = { 60, 0, 20 }, LLA = { 40, 0, 0 },
+		}) },
+		-- hold the tension a beat (anticipation)
+		{ t = 0.5, e = "snap", p = { UT = { -18, -35, 0 }, RUA = { -45, 0, 40 } } },
+		{ t = 0.6, e = "settle", m = { "Hit" }, p = join(LUNGE_L, PALM_R, { LT = { -6, 20, 0, 0, -0.45, 0 }, UT = { -12, 35, 0 } }) },
+		{ t = 0.72, p = { UT = { -10, 40, 0 }, H = { -4, -28, 0 } } },
+		{ t = 1.0, reset = true, m = { "End" } },
+	},
+}
+
+Data.TeleportStrike = {
+	priority = "Action2", fadeIn = 0.05, fadeOut = 0.25,
+	keyframes = {
+		{ t = 0, reset = true, e = "snap" },
+		{ t = 0.12, e = "linear", p = join(CROUCH, {
+			LT = { 0, -15, 0, 0, -0.35, 0 }, UT = { -10, -35, 0 }, H = { 0, 30, 0 },
+			RUA = { -45, 0, 25 }, RLA = { 115, 0, 0 }, LUA = { 60, 0, -15 }, LLA = { 60, 0, 0 },
+		}) },
+		{ t = 0.19, e = "linear", m = { "Vanish" }, p = VANISH },
+		-- already mid-punch when he re-forms
+		{ t = 0.26, e = "snap", m = { "Appear" }, p = join(LUNGE_L, {
+			LT = { -10, 25, 0, 0, -0.4, 0 }, UT = { -18, 30, 0 }, H = { 0, -25, 0 },
+			RUA = { 80, 0, -5 }, RLA = { 30, 0, 0 }, LUA = { -30, 0, -30 }, LLA = { 70, 0, 0 },
+		}) },
+		{ t = 0.3, e = "settle", m = { "Hit" }, p = { UT = { -20, 42, 0 }, RUA = { 92, 0, -8 }, RLA = { 0, 0, 0 }, RH = { 10, 0, 0 } } },
+		{ t = 0.42, p = { UT = { -22, 48, 0 }, H = { -5, -30, 0 } } },
+		{ t = 0.85, reset = true, m = { "End" } },
+	},
+}
+
+Data.CounterStance = {
+	priority = "Action3", fadeIn = 0.04, fadeOut = 0.15,
+	keyframes = {
+		{ t = 0, reset = true, e = "settle" },
+		{ t = 0.08, p = join(CROUCH, {
+			LT = { 0, 0, 0, 0, -0.3, 0 }, UT = { -6, 0, 0 }, H = { -8, 0, 0 },
+			RUA = { 80, 0, -35 }, RLA = { 70, 0, 0 }, LUA = { 80, 0, 35 }, LLA = { 70, 0, 0 },
+		}) },
+		{ t = 0.6, m = { "End" }, p = { UT = { -8, 0, 0 } } },
+	},
+}
+
+Data.CounterStrike = {
+	priority = "Action4", fadeIn = 0.02, fadeOut = 0.25,
+	keyframes = {
+		{ t = 0, e = "linear", p = join(STANCE, VANISH) },
+		{ t = 0.05, e = "snap", m = { "Vanish" }, p = VANISH },
+		-- appear behind, back-elbow chamber
+		{ t = 0.1, e = "snap", m = { "Appear" }, p = join(CROUCH, {
+			LT = { 0, -20, 0, 0, -0.3, 0 }, UT = { -5, -50, 0 }, H = { 0, 40, 0 },
+			RUA = { -55, 0, 30 }, RLA = { 125, 0, 0 }, LUA = { 50, 0, -20 }, LLA = { 70, 0, 0 },
+		}) },
+		{ t = 0.22, e = "settle", m = { "Hit" }, p = join(LUNGE_L, PALM_R, { LT = { -6, 25, 0, 0, -0.4, 0 }, UT = { -15, 45, 0 } }) },
+		{ t = 0.34, p = { UT = { -14, 48, 0 } } },
+		{ t = 0.7, reset = true, m = { "End" } },
+	},
+}
+
+-- Five blinks from five angles, then a falling chop.
+do
+	local kfs = { { t = 0, reset = true, e = "snap" }, { t = 0.08, e = "linear", p = join(CROUCH, VANISH, { LT = { 0, 0, 0, 0, -0.35, 0 } }) } }
+	local strikes = { JAB, HOOK, KNEE, BACKFIST, DOUBLE_PALM }
+	local s = 0.1
+	for i, strike in ipairs(strikes) do
+		local legs = (strike == KNEE) and {} or LUNGE_L
+		table.insert(kfs, { t = s, e = "linear", m = { "Vanish" }, p = join(VANISH, { LT = { 0, 0, 0, 0, -0.2, 0 } }) })
+		table.insert(kfs, { t = s + 0.05, e = "snap", m = { "Appear" }, p = join(STANCE, legs, strike) })
+		table.insert(kfs, { t = s + 0.09, e = "settle", m = { "Hit" }, p = strike })
+		s += 0.2
+	end
+	-- s == 1.1
+	table.insert(kfs, { t = s, e = "linear", m = { "Vanish" }, p = VANISH })
+	table.insert(kfs, { t = s + 0.07, e = "snap", m = { "Appear" }, p = join(TUCK, {
+		LT = { 0, 0, 0 }, UT = { 10, 0, 0 }, H = { 10, 0, 0 },
+		RUA = { 172, 0, 0 }, RLA = { 10, 0, 0 }, LUA = { 40, 0, -40 }, LLA = { 50, 0, 0 },
+	}) })
+	table.insert(kfs, { t = s + 0.17, e = "settle", m = { "Final" }, p = join(DEEP, {
+		LT = { -12, 0, 0, 0, -0.9, 0 }, UT = { -35, 0, 0 }, H = { 15, 0, 0 },
+		RUA = { 40, 0, 0 }, RLA = { 0, 0, 0 }, RH = { -10, 0, 0 }, LUA = { -40, 0, -30 }, LLA = { 30, 0, 0 },
+	}) })
+	table.insert(kfs, { t = s + 0.4, p = { UT = { -30, 0, 0 } } })
+	table.insert(kfs, { t = s + 0.7, reset = true, m = { "End" } })
+	Data.RapidTeleportCombo = { priority = "Action2", fadeIn = 0.05, fadeOut = 0.3, keyframes = kfs }
+end
+
+Data.TeleportExecution = {
+	priority = "Action2", fadeIn = 0.15, fadeOut = 0.35,
+	keyframes = {
+		{ t = 0, reset = true },
+		-- slow, deliberate: hand rises, head bows. He doesn't rush.
+		{ t = 0.3, e = "snap", p = { UT = { 4, 0, 0 }, H = { -20, 0, 0 }, RUA = { 165, 0, 5 }, RLA = { 10, 0, 0 }, RH = { 0, 0, 0 } } },
+		{ t = 0.36, e = "hold", m = { "Vanish" }, p = VANISH },
+		-- (body hidden by the server during the pause)
+		{ t = 0.9, e = "snap", m = { "Appear" }, p = join(TUCK, {
+			LT = { 0, 0, 0 }, UT = { 12, 0, 0 }, H = { 10, 0, 0 },
+			RUA = { 170, 0, 8 }, RLA = { 15, 0, 0 }, LUA = { 170, 0, -8 }, LLA = { 15, 0, 0 },
+		}) },
+		{ t = 1.02, e = "settle", m = { "Final" }, p = join(DEEP, {
+			LT = { -15, 0, 0, 0, -1.0, 0 }, UT = { -40, 0, 0 }, H = { 20, 0, 0 },
+			RUA = { 50, 0, 15 }, RLA = { 0, 0, 0 }, LUA = { 50, 0, -15 }, LLA = { 0, 0, 0 },
+		}) },
+		{ t = 1.3, p = { UT = { -36, 0, 0 }, H = { 10, 0, 0 } } },
+		{ t = 1.75, reset = true, m = { "End" } },
+	},
+}
+
+----------------------------------------------------------------------
+-- TELEKINESIS
+----------------------------------------------------------------------
+Data.TKGrab = {
+	priority = "Action", fadeIn = 0.08, fadeOut = 0.3,
+	keyframes = {
+		{ t = 0, reset = true, e = "snap" },
+		{ t = 0.15, e = "settle", p = { UT = { 0, -10, 0 }, RUA = { 30, 0, -25 }, RLA = { 115, 0, 0 }, RH = { -20, 0, 0 } } },
+		{ t = 0.3, m = { "Lift" }, p = TK_HOLD },
+		{ t = 0.6, p = { UT = { 10, 15, 0 }, H = { 15, -10, 0 }, RUA = { 128, 0, 0 } } },
+		{ t = 1.0, p = { RUA = { 126, 0, 3 } } },
+		{ t = 1.4, e = "snap", p = { RUA = { 130, 0, -2 } } },
+		{ t = 1.75, e = "settle", m = { "Release" }, p = { UT = { 2, 0, 0 }, H = { 0, 0, 0 }, RUA = { 70, 0, 30 }, RLA = { 20, 0, 0 } } },
+		{ t = 2.1, reset = true, m = { "End" } },
+	},
+}
+
+Data.TKSlam = {
+	priority = "Action2", fadeIn = 0.06, fadeOut = 0.3,
+	keyframes = {
+		{ t = 0, reset = true, e = "settle" },
+		{ t = 0.12, m = { "Lift" }, p = TK_HOLD },
+		{ t = 0.38, e = "snap", p = { LT = { 0, 0, 0, 0, 0.1, 0 }, UT = { 14, 10, 0 }, H = { 20, -5, 0 }, RUA = { 168, 0, 0 } } },
+		{ t = 0.46, e = "settle", m = { "Slam" }, p = join(CROUCH, {
+			LT = { -6, 0, 0, 0, -0.55, 0 }, UT = { -32, 10, 0 }, H = { -15, 0, 0 },
+			RUA = { 25, 0, 0 }, RLA = { 0, 0, 0 }, RH = { -40, 0, 0 }, LUA = { -30, 0, -25 }, LLA = { 30, 0, 0 },
+		}) },
+		{ t = 0.56, p = { UT = { -36, 10, 0 } } },
+		{ t = 1.2, reset = true, m = { "End" } },
+	},
+}
+
+Data.TKThrow = {
+	priority = "Action2", fadeIn = 0.06, fadeOut = 0.3,
+	keyframes = {
+		{ t = 0, reset = true, e = "settle" },
+		{ t = 0.12, m = { "Lift" }, p = { UT = { 4, 10, 0 }, RUA = { 95, 0, 0 }, RLA = { 8, 0, 0 }, RH = { -25, 0, 0 } } },
+		-- wind the arm across the chest
+		{ t = 0.35, e = "snap", p = { UT = { -5, 40, 0 }, H = { 0, 30, 0 }, RUA = { 90, 0, -60 }, RLA = { 25, 0, 0 } } },
+		{ t = 0.48, e = "settle", m = { "Throw" }, p = join(LUNGE_L, {
+			LT = { -4, -10, 0, 0, -0.3, 0 }, UT = { -8, -45, 0 }, H = { 0, -35, 0 },
+			RUA = { 90, 0, 75 }, RLA = { 5, 0, 0 }, RH = { 20, 0, 0 }, LUA = { 30, 0, -40 }, LLA = { 30, 0, 0 },
+		}) },
+		{ t = 0.6, p = { UT = { -10, -50, 0 } } },
+		{ t = 1.0, reset = true, m = { "End" } },
+	},
+}
+
+Data.ObjectBarrage = {
+	priority = "Action2", fadeIn = 0.1, fadeOut = 0.3,
+	keyframes = {
+		{ t = 0, reset = true },
+		-- palms down: drawing the debris out of the floor
+		{ t = 0.2, p = join(CROUCH, {
+			LT = { 0, 0, 0, 0, -0.3, 0 }, UT = { -6, 0, 0 }, H = { -10, 0, 0 },
+			RUA = { 15, 0, 30 }, RLA = { 35, 0, 0 }, RH = { -30, 0, 0 }, LUA = { 15, 0, -30 }, LLA = { 35, 0, 0 }, LH = { -30, 0, 0 },
+		}) },
+		{ t = 0.5, m = { "Lift" }, p = join(STAND, {
+			LT = { 0, 0, 0, 0, -0.05, 0 }, UT = { 12, 0, 0 }, H = { 18, 0, 0 },
+			RUA = { 100, 0, 35 }, RLA = { 15, 0, 0 }, RH = { -10, 0, 0 }, LUA = { 100, 0, -35 }, LLA = { 15, 0, 0 }, LH = { -10, 0, 0 },
+		}) },
+		{ t = 0.85, e = "snap", p = { UT = { 16, 0, 0 }, RUA = { 120, 0, 40 }, LUA = { 120, 0, -40 } } },
+		{ t = 0.98, e = "settle", m = { "Launch" }, p = join(LUNGE_L, DOUBLE_PALM, { LT = { -6, 0, 0, 0, -0.3, 0 } }) },
+		{ t = 1.1, p = { UT = { -24, 0, 0 } } },
+		{ t = 1.6, reset = true, m = { "End" } },
+	},
+}
+
+Data.ForcePush = {
+	priority = "Action2", fadeIn = 0.05, fadeOut = 0.25,
+	keyframes = {
+		{ t = 0, reset = true, e = "snap" },
+		{ t = 0.13, e = "linear", p = join(CROUCH, {
+			LT = { 0, -10, 0, 0, -0.3, 0 }, UT = { -6, -30, 0 },
+			RUA = { -25, 0, 20 }, RLA = { 95, 0, 0 }, RH = { 20, 0, 0 }, LUA = { 45, 0, -20 }, LLA = { 50, 0, 0 },
+		}) },
+		{ t = 0.22, e = "settle", m = { "Push" }, p = join(LUNGE_L, {
+			LT = { -4, 15, 0, 0, -0.35, 0 }, UT = { -12, 25, 0 }, H = { 0, -15, 0 },
+			RUA = { 88, 0, -4 }, RLA = { 0, 0, 0 }, RH = { 60, 0, 0 }, LUA = { -25, 0, -25 }, LLA = { 30, 0, 0 },
+		}) },
+		{ t = 0.34, p = { UT = { -14, 28, 0 } } },
+		{ t = 0.8, reset = true, m = { "End" } },
+	},
+}
+
+Data.ForceCrush = {
+	priority = "Action2", fadeIn = 0.08, fadeOut = 0.3,
+	keyframes = {
+		{ t = 0, reset = true },
+		{ t = 0.15, m = { "Lift" }, p = { UT = { 4, 15, 0 }, H = { 0, -10, 0 }, RUA = { 100, 0, 0 }, RLA = { 5, 0, 0 }, RH = { -20, 0, 0 } } },
+		-- the fist closes slowly against resistance; arm trembles
+		{ t = 0.3, e = "linear", p = { UT = { 2, 17, 0 }, RUA = { 102, 0, 2 }, RH = { -12, 0, 0 } } },
+		{ t = 0.4, e = "linear", p = { RUA = { 99, 0, -2 }, RH = { -5, 0, 0 } } },
+		{ t = 0.5, e = "linear", p = { RUA = { 103, 0, 2 }, RH = { 2, 0, 0 } } },
+		{ t = 0.6, e = "linear", p = { RUA = { 100, 0, -2 }, RH = { 10, 0, 0 } } },
+		{ t = 0.7, e = "snap", p = { UT = { 6, 18, 0 }, RUA = { 106, 0, 0 }, RH = { 20, 0, 0 } } },
+		{ t = 0.78, e = "settle", m = { "Crush" }, p = join(CROUCH, {
+			LT = { 0, 0, 0, 0, -0.3, 0 }, UT = { -12, 20, 0 }, H = { -12, -10, 0 },
+			RUA = { 80, 0, 0 }, RLA = { 35, 0, 0 }, RH = { -30, 0, 0 },
+		}) },
+		{ t = 0.9, p = { UT = { -14, 20, 0 } } },
+		{ t = 1.3, reset = true, m = { "End" } },
+	},
+}
+
+Data.FloatingCombo = {
+	priority = "Action2", fadeIn = 0.06, fadeOut = 0.3,
+	keyframes = {
+		{ t = 0, reset = true, e = "settle" },
+		{ t = 0.2, m = { "Lift" }, p = TK_HOLD },
+		{ t = 0.36, e = "snap", p = join(CROUCH, { LT = { 0, -15, 0, 0, -0.3, 0 }, UT = { -6, -30, 0 }, RUA = { -25, 0, 20 }, RLA = { 95, 0, 0 } }) },
+		{ t = 0.45, e = "settle", m = { "Hit" }, p = join(LUNGE_L, PALM_R, { LT = { -4, 20, 0, 0, -0.35, 0 } }) },
+		{ t = 0.58, e = "snap", p = join(STAND, { LT = { 0, 40, 0, 0, -0.1, 0 }, UT = { 0, 20, 0 }, RUA = { 20, 0, 50 }, LUA = { 20, 0, -50 } }) },
+		-- spinning kick into the floating body
+		{ t = 0.68, e = "settle", m = { "Hit" }, p = {
+			LT = { 0, -70, 0, 0, 0.2, 0 }, UT = { -5, 0, 15 }, H = { 0, 60, 0 },
+			RUL = { 20, 0, 80 }, RLL = { -10, 0, 0 }, RF = { 0, 0, 0 }, LUL = { 0, 0, -8 }, LLL = { -15, 0, 0 },
+			RUA = { 10, 0, 60 }, RLA = { 20, 0, 0 }, LUA = { 10, 0, -60 }, LLA = { 20, 0, 0 },
+		} },
+		{ t = 0.8, e = "snap", p = join(CROUCH, { LT = { 0, 0, 0, 0, -0.5, 0 }, UT = { -15, -15, 0 }, H = { 0, 0, 0 }, RUA = { -10, 0, 20 }, RLA = { 110, 0, 0 }, LUA = { 40, 0, -20 }, LLA = { 80, 0, 0 } }) },
+		{ t = 0.9, e = "settle", m = { "Hit" }, p = join(STAND, { LT = { 0, 15, 0, 0, 0.3, 0 }, UT = { 12, 25, 0 }, H = { 20, -10, 0 }, RUA = { 175, 0, -5 }, RLA = { 20, 0, 0 } }) },
+		{ t = 1.1, e = "snap", p = join(CROUCH, { LT = { 0, 0, 0, 0, -0.35, 0 }, UT = { 0, 0, 0 }, H = { 0, 0, 0 }, RUA = { -25, 0, 20 }, RLA = { 110, 0, 0 }, LUA = { -25, 0, -20 }, LLA = { 110, 0, 0 } }) },
+		{ t = 1.2, e = "settle", m = { "Launch" }, p = join(LUNGE_L, DOUBLE_PALM) },
+		{ t = 1.35, p = { UT = { -24, 0, 0 } } },
+		{ t = 1.8, reset = true, m = { "End" } },
+	},
+}
+
+Data.BarrierHold = {
+	priority = "Action3", fadeIn = 0.12, fadeOut = 0.2, looped = true, upperBody = true,
+	keyframes = {
+		{ t = 0, p = join(STANCE, { UT = { -6, 0, 0 }, H = { -4, 0, 0 }, RUA = { 95, 0, 45 }, RLA = { 25, 0, 0 }, RH = { 40, 0, 0 }, LUA = { 95, 0, -45 }, LLA = { 25, 0, 0 }, LH = { 40, 0, 0 } }) },
+		{ t = 0.6, p = { UT = { -8, 0, 0 }, RUA = { 98, 0, 48 }, LUA = { 98, 0, -48 } } },
+		{ t = 1.2, p = { UT = { -6, 0, 0 }, RUA = { 95, 0, 45 }, LUA = { 95, 0, -45 } } },
+	},
+}
+
+----------------------------------------------------------------------
+-- COMBINED
+----------------------------------------------------------------------
+Data.GravityDrop = {
+	priority = "Action2", fadeIn = 0.06, fadeOut = 0.3,
+	keyframes = {
+		{ t = 0, reset = true, e = "settle" },
+		{ t = 0.2, m = { "Lift" }, p = TK_HOLD },
+		{ t = 0.45, e = "snap", p = { UT = { 12, 15, 0 }, H = { 22, -10, 0 }, RUA = { 165, 0, 0 } } },
+		{ t = 0.5, e = "linear", m = { "Vanish" }, p = VANISH },
+		{ t = 0.58, e = "snap", m = { "Appear" }, p = join(TUCK, {
+			LT = { 0, 0, 0 }, UT = { 14, 0, 0 }, H = { -20, 0, 0 },
+			RUA = { 170, 0, 8 }, RLA = { 10, 0, 0 }, LUA = { 170, 0, -8 }, LLA = { 10, 0, 0 },
+		}) },
+		{ t = 0.72, e = "settle", m = { "Slam" }, p = {
+			LT = { -10, 0, 0 }, UT = { -40, 0, 0 }, H = { -10, 0, 0 },
+			RUA = { 30, 0, 15 }, RLA = { 0, 0, 0 }, LUA = { 30, 0, -15 }, LLA = { 0, 0, 0 },
+			RUL = { -10, 0, 4 }, RLL = { -5, 0, 0 }, LUL = { 20, 0, -4 }, LLL = { -20, 0, 0 },
+		} },
+		{ t = 0.95, p = { UT = { -20, 0, 0 }, RUA = { 30, 0, 40 }, LUA = { 30, 0, -40 } } },
+		{ t = 1.2, e = "settle", p = join(DEEP, { LT = { -8, 0, 0, 0, -0.8, 0 }, UT = { -20, 0, 0 }, H = { 15, 0, 0 } }) },
+		{ t = 1.6, reset = true, m = { "End" } },
+	},
+}
+
+Data.SkywardAmbush = {
+	priority = "Action2", fadeIn = 0.06, fadeOut = 0.3,
+	keyframes = {
+		{ t = 0, reset = true, e = "snap" },
+		{ t = 0.14, e = "snap", p = join(CROUCH, { LT = { 0, 0, 0, 0, -0.45, 0 }, UT = { -15, 10, 0 }, RUA = { -20, 0, 15 }, RLA = { 40, 0, 0 }, RH = { -30, 0, 0 } }) },
+		-- the upward fling
+		{ t = 0.3, e = "settle", m = { "Launch" }, p = join(STAND, { LT = { 0, 0, 0, 0, 0.2, 0 }, UT = { 10, 10, 0 }, H = { 25, 0, 0 }, RUA = { 172, 0, 0 }, RLA = { 5, 0, 0 }, RH = { 10, 0, 0 } }) },
+		{ t = 0.42, e = "linear", m = { "Vanish" }, p = VANISH },
+		-- re-form midair, coiled for a roundhouse
+		{ t = 0.5, e = "snap", m = { "Appear" }, p = {
+			LT = { 0, 60, 0, 0, 0, 0 }, UT = { 0, -20, 0 }, H = { 0, -30, 0 },
+			RUL = { 60, 0, 30 }, RLL = { -90, 0, 0 }, LUL = { 40, 0, -10 }, LLL = { -80, 0, 0 },
+			RUA = { 20, 0, 60 }, RLA = { 30, 0, 0 }, LUA = { 20, 0, -60 }, LLA = { 30, 0, 0 },
+		} },
+		{ t = 0.6, e = "settle", m = { "Hit" }, p = { LT = { 0, -80, 0 }, UT = { -5, 10, 20 }, H = { 0, 70, 0 }, RUL = { 30, 0, 85 }, RLL = { -5, 0, 0 } } },
+		{ t = 0.9, p = join(TUCK, { LT = { 0, -20, 0 }, UT = { 0, 0, 0 }, H = { 0, 0, 0 }, RUA = { 30, 0, 45 }, LUA = { 30, 0, -45 } }) },
+		{ t = 1.4, reset = true, m = { "End" } },
+	},
+}
+
+do
+	local kfs = {
+		{ t = 0, reset = true, e = "settle" },
+		{ t = 0.2, m = { "Lift" }, p = TK_HOLD },
+	}
+	local variants = {
+		PALM_R,
+		PALM_L,
+		DOUBLE_PALM,
+		join(TK_HOLD, { LUA = { 60, 0, -30 }, LLA = { 40, 0, 0 }, UT = { 0, 20, 0 } }),
+	}
+	local s = 0.45
+	for _, v in ipairs(variants) do
+		table.insert(kfs, { t = s, e = "linear", m = { "Vanish" }, p = VANISH })
+		table.insert(kfs, { t = s + 0.05, e = "snap", m = { "Appear" }, p = join(STANCE, CROUCH, { LT = { 0, 0, 0, 0, -0.3, 0 } }, v) })
+		table.insert(kfs, { t = s + 0.1, e = "settle", m = { "Hit" }, p = v })
+		s += 0.25
+	end
+	-- s == 1.45
+	table.insert(kfs, { t = s + 0.05, e = "snap", p = join(STANCE, TK_HOLD, { RH = { 20, 0, 0 } }) })
+	table.insert(kfs, { t = s + 0.15, e = "settle", m = { "Crush" }, p = join(CROUCH, {
+		LT = { 0, 0, 0, 0, -0.3, 0 }, UT = { -12, 20, 0 }, H = { -12, -10, 0 }, RUA = { 80, 0, 0 }, RLA = { 35, 0, 0 }, RH = { -30, 0, 0 },
+	}) })
+	table.insert(kfs, { t = 2.0, reset = true, m = { "End" } })
+	Data.PhantomOrbit = { priority = "Action2", fadeIn = 0.06, fadeOut = 0.3, keyframes = kfs }
+end
+
+Data.ReversePull = {
+	priority = "Action2", fadeIn = 0.06, fadeOut = 0.3,
+	keyframes = {
+		{ t = 0, reset = true, e = "settle" },
+		{ t = 0.12, e = "snap", p = { UT = { 0, 15, 0 }, RUA = { 95, 0, 0 }, RLA = { 0, 0, 0 }, RH = { -20, 0, 0 } } },
+		-- yank: whole body leans back into it
+		{ t = 0.22, e = "smooth", m = { "Pull" }, p = {
+			LT = { 6, 0, 0, 0, -0.25, 0 }, UT = { 10, -35, 0 }, H = { 0, 20, 0 },
+			RUA = { 20, 0, 10 }, RLA = { 125, 0, 0 }, RH = { -30, 0, 0 },
+			LUL = { 25, 0, -4 }, LLL = { -30, 0, 0 }, RUL = { -5, 0, 2 }, RLL = { -20, 0, 0 },
+		} },
+		{ t = 0.42, e = "linear", m = { "Vanish" }, p = VANISH },
+		{ t = 0.5, e = "snap", m = { "Appear" }, p = join(CROUCH, {
+			LT = { 0, 0, 0, 0, -0.45, 0 }, UT = { -10, 0, 0 }, H = { 0, 0, 0 },
+			RUA = { -30, 0, 20 }, RLA = { 100, 0, 0 }, LUA = { -30, 0, -20 }, LLA = { 100, 0, 0 },
+		}) },
+		{ t = 0.62, e = "settle", m = { "Launch" }, p = join(LUNGE_L, DOUBLE_PALM, { LT = { -8, 0, 0, 0, -0.4, 0 } }) },
+		{ t = 0.75, p = { UT = { -24, 0, 0 } } },
+		{ t = 1.3, reset = true, m = { "End" } },
+	},
+}
+
+do
+	local kfs = {
+		{ t = 0, reset = true },
+		{ t = 0.35, p = join(CROUCH, {
+			LT = { 0, 0, 0, 0, -0.3, 0 }, UT = { -8, 0, 0 }, H = { -12, 0, 0 },
+			RUA = { 10, 0, 55 }, RLA = { 20, 0, 0 }, RH = { -20, 0, 0 }, LUA = { 10, 0, -55 }, LLA = { 20, 0, 0 }, LH = { -20, 0, 0 },
+		}) },
+		{ t = 0.6, e = "snap", m = { "Lift" }, p = join(STAND, {
+			LT = { 0, 0, 0, 0, -0.05, 0 }, UT = { 12, 0, 0 }, H = { 20, 0, 0 },
+			RUA = { 10, 0, 115 }, RLA = { 10, 0, 0 }, LUA = { 10, 0, -115 }, LLA = { 10, 0, 0 },
+		}) },
+	}
+	local s = 0.85
+	for _, v in ipairs({ JAB, HOOK, DOUBLE_PALM }) do
+		table.insert(kfs, { t = s, e = "linear", m = { "Vanish" }, p = VANISH })
+		table.insert(kfs, { t = s + 0.05, e = "snap", m = { "Appear" }, p = join(STANCE, TUCK, { LT = { 0, 0, 0 } }, v) })
+		table.insert(kfs, { t = s + 0.1, e = "settle", m = { "Hit" }, p = v })
+		s += 0.25
+	end
+	-- s == 1.6
+	table.insert(kfs, { t = 1.65, e = "linear", m = { "Vanish" }, p = VANISH })
+	-- gather everything inward, balled up in midair
+	table.insert(kfs, { t = 1.72, e = "smooth", m = { "Appear" }, p = join(TUCK, {
+		LT = { 0, 0, 0 }, UT = { -25, 0, 0 }, H = { -25, 0, 0 },
+		RUA = { 60, 0, -30 }, RLA = { 120, 0, 0 }, RH = { 0, 0, 0 }, LUA = { 60, 0, 30 }, LLA = { 120, 0, 0 }, LH = { 0, 0, 0 },
+		RUL = { 70, 0, 4 }, LUL = { 70, 0, -4 }, LLL = { -100, 0, 0 },
+	}) })
+	table.insert(kfs, { t = 2.2, e = "snap", p = { UT = { -30, 0, 0 }, RUA = { 55, 0, -35 }, LUA = { 55, 0, 35 } } })
+	table.insert(kfs, { t = 2.3, e = "settle", m = { "Explode" }, p = {
+		UT = { 18, 0, 0 }, H = { 30, 0, 0 },
+		RUA = { 20, 0, 125 }, RLA = { 0, 0, 0 }, RH = { 30, 0, 0 }, LUA = { 20, 0, -125 }, LLA = { 0, 0, 0 }, LH = { 30, 0, 0 },
+		RUL = { -5, 0, 30 }, RLL = { -5, 0, 0 }, RF = { 0, 0, 0 }, LUL = { -5, 0, -30 }, LLL = { -5, 0, 0 }, LF = { 0, 0, 0 },
+	} })
+	table.insert(kfs, { t = 2.45, p = { UT = { 16, 0, 0 }, RUA = { 20, 0, 115 }, LUA = { 20, 0, -115 } } })
+	table.insert(kfs, { t = 3.0, reset = true, m = { "End" } })
+	Data.Singularity = { priority = "Action4", fadeIn = 0.1, fadeOut = 0.35, keyframes = kfs }
+end
+
+return Data
