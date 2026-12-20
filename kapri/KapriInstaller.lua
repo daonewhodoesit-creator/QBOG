@@ -1523,8 +1523,8 @@ RunService.RenderStepped:Connect(function(dt)
 			end
 		end
 		aura.sparks.Rate = level * P.MaxSparkRate
-		aura.light.Brightness = level * 3
-		aura.light.Range = 8 + level * 8
+		aura.light.Brightness = level * 1.4
+		aura.light.Range = 6 + level * 6
 	end
 end)
 
