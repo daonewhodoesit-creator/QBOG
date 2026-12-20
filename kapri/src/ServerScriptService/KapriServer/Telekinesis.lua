@@ -57,6 +57,27 @@ function Hold:moveTo(position, responsiveness)
 	end
 end
 
+-- Stops the tumble and turns the body to face `point` (e.g. held up by the throat).
+function Hold:face(point)
+	if not (self.alive and self.att.Parent) then
+		return
+	end
+	self.spin.MaxTorque = 0
+	local orient = self.root:FindFirstChild("KapriTKOrient")
+	if not orient then
+		orient = Instance.new("AlignOrientation")
+		orient.Name = "KapriTKOrient"
+		orient.Mode = Enum.OrientationAlignmentMode.OneAttachment
+		orient.Attachment0 = self.att
+		orient.MaxTorque = 1e6
+		orient.Responsiveness = 25
+		orient.Parent = self.root
+		self.orient = orient
+	end
+	local pos = self.root.Position
+	orient.CFrame = CFrame.lookAt(pos, Vector3.new(point.X, pos.Y, point.Z))
+end
+
 function Hold:position()
 	return self.root.Position
 end
@@ -70,6 +91,9 @@ function Hold:release(velocity, ragdoll)
 	self.att:Destroy()
 	self.align:Destroy()
 	self.spin:Destroy()
+	if self.orient then
+		self.orient:Destroy()
+	end
 	self.model:SetAttribute("KapriHeld", nil)
 	if self.model.Parent then
 		HitService.knockback(self.model, velocity or Vector3.zero, ragdoll or 0.5)
@@ -91,7 +115,7 @@ function Telekinesis.releaseAll(model)
 	if not root then
 		return
 	end
-	for _, name in ipairs({ "KapriTKAttachment", "KapriTKAlign", "KapriTKSpin" }) do
+	for _, name in ipairs({ "KapriTKAttachment", "KapriTKAlign", "KapriTKSpin", "KapriTKOrient" }) do
 		local obj = root:FindFirstChild(name)
 		if obj then
 			obj:Destroy()

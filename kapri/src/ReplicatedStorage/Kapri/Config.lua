@@ -26,8 +26,9 @@ Config.AnimationIds = {
 	ForceCrush         = "", -- PLACEHOLDER
 	FloatingCombo      = "", -- PLACEHOLDER
 	BarrierHold        = "", -- PLACEHOLDER
+	VoidCharge         = "", -- PLACEHOLDER
+	VoidRelease        = "", -- PLACEHOLDER
 	SkyBreaker         = "", -- PLACEHOLDER
-	PhantomOrbit       = "", -- PLACEHOLDER
 	ReversePull        = "", -- PLACEHOLDER
 	Singularity        = "", -- PLACEHOLDER
 }
@@ -51,11 +52,13 @@ Config.Abilities = {
 	ForcePush          = { key = Enum.KeyCode.Four,  anim = "ForcePush",          cooldown = 4,   range = 16 },
 	ForceCrush         = { key = Enum.KeyCode.Five,  anim = "ForceCrush",         cooldown = 8,   range = 45 },
 	FloatingCombo      = { key = Enum.KeyCode.Six,   anim = "FloatingCombo",      cooldown = 8,   range = 25 },
-	TKBarrier          = { key = Enum.KeyCode.B,     anim = "BarrierHold",        cooldown = 5,   range = 0, hold = true, maxDuration = 4 },
+	TKBarrier          = { key = Enum.KeyCode.V,     anim = "BarrierHold",        cooldown = 5,   range = 0, hold = true, maxDuration = 4 },
+	-- hold B to charge a black hole, let go to send it at the enemy
+	VoidCharge         = { key = Enum.KeyCode.B,     anim = "VoidCharge",         cooldown = 8,   range = 120, hold = true,
+		releaseAnim = "VoidRelease", maxCharge = 2.5, autoRelease = 4, minSize = 1.5, maxSize = 7, speed = 85, maxTravel = 160 },
 	-- Combined
-	SkyBreaker         = { key = Enum.KeyCode.C,     anim = "SkyBreaker",         cooldown = 10,  range = 40 }, -- Skyward Ambush + Gravity Drop
-	PhantomOrbit       = { key = Enum.KeyCode.G,     anim = "PhantomOrbit",       cooldown = 10,  range = 40 },
-	ReversePull        = { key = Enum.KeyCode.H,     anim = "ReversePull",        cooldown = 8,   range = 45 },
+	SkyBreaker         = { key = Enum.KeyCode.C,     anim = "SkyBreaker",         cooldown = 12,  range = 40 }, -- Phantom Orbit + Skyward Ambush + Gravity Drop
+	ReversePull        = { key = Enum.KeyCode.H,     anim = "ReversePull",        cooldown = 9,   range = 90, chokeHeight = 9, minHealth = 10 }, -- pull in, float, choke (never kills)
 	Singularity        = { key = Enum.KeyCode.Y,     anim = "Singularity",        cooldown = 20,  range = 30 },
 }
 
@@ -81,7 +84,10 @@ Config.Damage = {
 	SkySlam        = 28,
 	OrbitHit       = 5,
 	OrbitCrush     = 20,
-	ReverseLaunch  = 20,
+	ChokeTick      = 4,  -- per squeeze; the choke always leaves them alive
+	BlackHoleDrop  = 60, -- Phantom Execution's black-hole finisher
+	VoidOrbMin     = 20, -- B at no charge
+	VoidOrbMax     = 70, -- B at full charge
 	SingularityHit = 6,
 	SingularityBoom= 30,
 }
@@ -91,13 +97,13 @@ Config.CastWalkSpeed = 4
 Config.NormalWalkSpeed = 16
 
 -- Power aura: every ability builds power (0 to 1); it fades when Kapri rests.
--- More power = more white-violet arcs whipping around him, more sparks, brighter glow.
+-- More power = more dark purple arcs whipping around him, more haze and sparks.
 Config.Power = {
 	Gain = {
 		Default = 0.08,
 		TeleportDash = 0.025, AirTeleport = 0.025, -- spammable, so small
 		TKBarrier = 0.05,
-		PhantomExecution = 0.18, VoidRend = 0.25, Singularity = 0.25,
+		PhantomExecution = 0.2, VoidRend = 0.25, Singularity = 0.25, VoidCharge = 0.2, SkyBreaker = 0.15,
 	},
 	DecayDelay = 6,        -- seconds without an ability before it starts fading
 	DecayPerSecond = 0.04, -- full to empty in about 25 seconds

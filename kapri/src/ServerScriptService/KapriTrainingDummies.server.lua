@@ -1,23 +1,32 @@
 -- ServerScriptService.KapriTrainingDummies (Script)
 -- Test targets for Kapri. Three still dummies plus one "Sparring Dummy"
--- that walks up and punches, so you can test Barrier (B).
+-- that walks up and punches, so you can test Barrier (V).
+-- The HUD's "Reset Dummies" button (or P) respawns them all in front of you.
 -- Delete this script when you have real enemies.
 
 local Players = game:GetService("Players")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local HitService = require(ServerScriptService:WaitForChild("KapriServer"):WaitForChild("HitService"))
-local EffectRemote = game:GetService("ReplicatedStorage"):WaitForChild("Kapri"):WaitForChild("Remotes"):WaitForChild("Effect")
+local Remotes = game:GetService("ReplicatedStorage"):WaitForChild("Kapri"):WaitForChild("Remotes")
+local EffectRemote = Remotes:WaitForChild("Effect")
+local ResetRemote = Remotes:FindFirstChild("ResetDummies")
+if not ResetRemote then
+	ResetRemote = Instance.new("RemoteEvent")
+	ResetRemote.Name = "ResetDummies"
+	ResetRemote.Parent = Remotes
+end
 
 local folder = workspace:FindFirstChild("KapriEnemies") or Instance.new("Folder")
 folder.Name = "KapriEnemies"
 folder.Parent = workspace
 
+-- offset = where the dummy stands relative to the player on a reset (studs; -Z is in front)
 local SPOTS = {
-	{ name = "Dummy A", pos = Vector3.new(-12, 5, -30), color = Color3.fromRGB(120, 120, 130) },
-	{ name = "Dummy B", pos = Vector3.new(0, 5, -36), color = Color3.fromRGB(120, 120, 130) },
-	{ name = "Dummy C", pos = Vector3.new(12, 5, -30), color = Color3.fromRGB(120, 120, 130) },
-	{ name = "Sparring Dummy", pos = Vector3.new(0, 5, -18), color = Color3.fromRGB(170, 60, 60), sparring = true },
+	{ name = "Dummy A", pos = Vector3.new(-12, 5, -30), offset = Vector3.new(-10, 0, -16), color = Color3.fromRGB(120, 120, 130) },
+	{ name = "Dummy B", pos = Vector3.new(0, 5, -36), offset = Vector3.new(0, 0, -22), color = Color3.fromRGB(120, 120, 130) },
+	{ name = "Dummy C", pos = Vector3.new(12, 5, -30), offset = Vector3.new(10, 0, -16), color = Color3.fromRGB(120, 120, 130) },
+	{ name = "Sparring Dummy", pos = Vector3.new(0, 5, -18), offset = Vector3.new(0, 0, -10), color = Color3.fromRGB(170, 60, 60), sparring = true },
 }
 
 local function makeDummy(spot)
@@ -37,7 +46,7 @@ local function makeDummy(spot)
 	hum.MaxHealth = 400
 	hum.Health = 400
 	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.Subject
-	model:PivotTo(CFrame.lookAt(spot.pos, Vector3.new(0, spot.pos.Y, 0)))
+	model:PivotTo(CFrame.lookAt(spot.pos, Vector3.new(spot.facing.X, spot.pos.Y, spot.facing.Z)))
 	model.Parent = folder
 	return model
 end
@@ -84,22 +93,53 @@ local function sparringBrain(model)
 	end
 end
 
-local function spawnLoop(spot)
-	while true do
-		local model = makeDummy(spot)
-		if not model then
-			return
-		end
-		local hum = model:FindFirstChildOfClass("Humanoid")
-		if spot.sparring then
-			task.spawn(sparringBrain, model)
-		end
-		hum.Died:Wait()
-		task.wait(3)
-		model:Destroy()
+local current = {} -- spot -> its live dummy
+
+local function spawn(spot)
+	local old = current[spot]
+	current[spot] = nil
+	if old then
+		old:Destroy()
 	end
+	local model = makeDummy(spot)
+	if not model then
+		return
+	end
+	current[spot] = model
+	if spot.sparring then
+		task.spawn(sparringBrain, model)
+	end
+	model:FindFirstChildOfClass("Humanoid").Died:Connect(function()
+		task.wait(3)
+		if current[spot] == model then -- not already replaced by a reset
+			spawn(spot)
+		end
+	end)
 end
 
 for _, spot in ipairs(SPOTS) do
-	task.spawn(spawnLoop, spot)
+	spot.facing = Vector3.zero
+	task.spawn(spawn, spot)
 end
+
+-- Reset: every dummy comes back, full health, lined up in front of the player
+ResetRemote.OnServerEvent:Connect(function(player)
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return
+	end
+	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+	look = look.Magnitude > 1e-3 and look.Unit or Vector3.new(0, 0, -1)
+	local basis = CFrame.lookAt(root.Position, root.Position + look)
+	-- stand them on the ground under the player
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { player.Character, folder }
+	for _, spot in ipairs(SPOTS) do
+		local p = basis:PointToWorldSpace(spot.offset)
+		local ground = workspace:Raycast(p + Vector3.new(0, 30, 0), Vector3.new(0, -200, 0), params)
+		spot.pos = (ground and ground.Position or Vector3.new(p.X, root.Position.Y - 3, p.Z)) + Vector3.new(0, 3.5, 0)
+		spot.facing = root.Position
+		task.spawn(spawn, spot)
+	end
+end)

@@ -11,6 +11,7 @@ local Library = require(KapriShared.AnimationLibrary)
 local HitService = require(script.Parent.HitService)
 local Telekinesis = require(script.Parent.Telekinesis)
 local Blink = require(script.Parent.Blink)
+local BlackHole = require(script.Parent.BlackHole)
 
 local DMG = Config.Damage
 
@@ -221,6 +222,56 @@ Abilities.PhantomExecution = function(ctx)
 		task.delay(0.1, function()
 			fx("GroundImpact", ground, 1.4)
 		end)
+	end
+	-- the black hole: rise above the crater, form it, dive down with it
+	tl:wait("Vanish")
+	Blink.vanish(ctx.character)
+	tl:wait("Appear")
+	tr = rootOf(target)
+	if not (tr and HitService.isAlive(target)) then
+		Blink.show(ctx.character)
+		tl:finish()
+		return
+	end
+	local floor = groundBelow(ctx, tr.Position)
+	local back = flat(ctx.root.Position - tr.Position)
+	local sky = floor + Vector3.new(0, 20, 0) + back * 3
+	Blink.appear(ctx.character, Blink.facing(sky, floor))
+	Blink.hover(ctx.character, sky, 0.62, 80)
+	local pin = Telekinesis.hold(target, floor + Vector3.new(0, 1.5, 0), 25) -- pinned in the crater
+	fx("TKHold", target, 1)
+	local hole = BlackHole.new(sky + Vector3.new(0, 4, 0), 0.5)
+	hole:growTo(6, 0.55)
+	fx("Aura", ctx.character, 1)
+	tl:wait("Descend")
+	-- Kapri and the hole fall together; the hole leads
+	local landing = floor + Vector3.new(0, Blink.rootHeight(ctx.character), 0) + back * 3
+	Blink.hover(ctx.character, landing, 0.35, 140)
+	local from, start = hole.position, os.clock()
+	local goal = floor + Vector3.new(0, 2, 0)
+	task.spawn(function()
+		while hole.model.Parent and os.clock() - start < 0.2 do
+			local k = (os.clock() - start) / 0.2
+			hole:setPosition(from:Lerp(goal, k * k))
+			task.wait()
+		end
+		if hole.model.Parent then
+			hole:setPosition(goal)
+		end
+	end)
+	tl:wait("Collapse")
+	task.spawn(hole.collapse, hole, 0.1)
+	fx("Crush", goal)
+	fx("Explosion", goal, 18)
+	fx("GroundImpact", floor, 2)
+	HitService.damage(ctx.character, target, DMG.BlackHoleDrop)
+	fx("TKEnd", target)
+	local away = flat(-back)
+	local launch = away * 230 + Vector3.new(0, 170, 0)
+	if pin then
+		pin:release(launch, 2.5)
+	else
+		HitService.knockback(target, launch, 2.5)
 	end
 	tl:finish()
 end
@@ -550,16 +601,42 @@ end
 ----------------------------------------------------------------------
 -- COMBINED
 ----------------------------------------------------------------------
--- SKYBREAKER: fling up, blink behind for a midair roundhouse, blink above, spike down.
+-- SKYBREAKER: lift them, blink around them for four strikes, fling them up,
+-- blink behind for a midair roundhouse, blink above and spike them down.
 Abilities.SkyBreaker = function(ctx)
 	local target = requireTarget(ctx)
 	if not target then
 		return false
 	end
 	local tl = Timeline.new("SkyBreaker")
-	local look = flat(ctx.root.CFrame.LookVector)
+	-- part 1: the orbit
+	tl:wait("Lift")
+	local hold = liftTarget(ctx, target, 4.5, 20)
+	local center = rootOf(target).Position + Vector3.new(0, 4.5, 0)
+	local baseDir = flat(center - ctx.root.Position)
+	local lastDir = baseDir
+	for _, a in ipairs({ 90, 180, 270, 360 }) do
+		tl:wait("Vanish")
+		Blink.vanish(ctx.character)
+		tl:wait("Appear")
+		local dir = CFrame.Angles(0, math.rad(a), 0) * baseDir
+		local spot = Blink.toGround(ctx.character, center - dir * 6.5)
+		Blink.appear(ctx.character, Blink.facing(spot, center))
+		tl:wait("Hit")
+		hit(ctx, target, DMG.OrbitHit, nil, nil, 0.8)
+		if hold then
+			hold:moveTo(center + dir * 0.8, 50)
+		end
+		lastDir = dir
+	end
+	-- part 2: the sky
+	local look = lastDir
 	tl:wait("Launch")
-	local hold = liftTarget(ctx, target, 13, 35)
+	if hold then
+		hold:moveTo(rootOf(target).Position + Vector3.new(0, 13, 0), 35)
+	else
+		hold = liftTarget(ctx, target, 13, 35)
+	end
 	fx("Shockwave", rootOf(target).Position, Vector3.new(0, 1, 0))
 	tl:wait("Vanish")
 	Blink.vanish(ctx.character)
@@ -592,64 +669,48 @@ Abilities.SkyBreaker = function(ctx)
 	tl:finish()
 end
 
-Abilities.PhantomOrbit = function(ctx)
-	local target = requireTarget(ctx)
-	if not target then
-		return false
-	end
-	local tl = Timeline.new("PhantomOrbit")
-	tl:wait("Lift")
-	local hold = liftTarget(ctx, target, 4.5, 20)
-	local center = rootOf(target).Position + Vector3.new(0, 4.5, 0)
-	local baseDir = flat(center - ctx.root.Position)
-	for _, a in ipairs({ 90, 180, 270, 360 }) do
-		tl:wait("Vanish")
-		Blink.vanish(ctx.character)
-		tl:wait("Appear")
-		local dir = CFrame.Angles(0, math.rad(a), 0) * baseDir
-		local spot = Blink.toGround(ctx.character, center - dir * 6.5)
-		Blink.appear(ctx.character, Blink.facing(spot, center))
-		tl:wait("Hit")
-		hit(ctx, target, DMG.OrbitHit, nil, nil, 0.8)
-		if hold then
-			hold:moveTo(center + dir * 0.8, 50)
-		end
-	end
-	tl:wait("Crush")
-	fx("Crush", rootOf(target).Position)
-	task.wait(0.16)
-	HitService.damage(ctx.character, target, DMG.OrbitCrush)
-	if hold then
-		hold:release(Vector3.new(0, -60, 0), 1.2)
-	end
-	fx("TKEnd", target)
-	tl:finish()
-end
-
+-- REVERSE PULL: yank them in from far away, rise into the air and choke them
+-- with telekinesis. Every squeeze hurts, but it always leaves them alive.
 Abilities.ReversePull = function(ctx)
 	local target = requireTarget(ctx)
 	if not target then
 		return false
 	end
+	local cfg = Config.Abilities.ReversePull
 	local tl = Timeline.new("ReversePull")
 	local look = flat(ctx.root.CFrame.LookVector)
 	tl:wait("Pull")
-	local hold = Telekinesis.hold(target, ctx.root.Position + look * 3.5 + Vector3.new(0, 0.5, 0), 55)
-	fx("TKHold", target)
-	fx("Aura", ctx.character, 0.6)
-	tl:wait("Vanish")
-	Blink.vanish(ctx.character)
-	tl:wait("Appear")
-	local tp = rootOf(target).Position
-	local spot = Blink.toGround(ctx.character, tp + look * 3.2)
-	Blink.appear(ctx.character, Blink.facing(spot, tp))
-	tl:wait("Launch")
+	local hold = Telekinesis.hold(target, ctx.root.Position + look * 4 + Vector3.new(0, 1, 0), 45)
+	fx("TKHold", target, 2.8)
+	fx("Aura", ctx.character, 2.8)
+	tl:wait("Rise")
+	local sky = ctx.root.Position + Vector3.new(0, cfg.chokeHeight, 0)
+	Blink.hover(ctx.character, sky, 2.45, 10)
+	local throat = sky + look * 3.8 + Vector3.new(0, -0.4, 0)
 	if hold then
-		hold:release(-look * 150 + Vector3.new(0, 35, 0), 1.5)
+		hold:moveTo(throat, 12)
+		hold:face(sky)
+	end
+	local hum = HitService.getHumanoid(target)
+	for _ = 1, 5 do
+		tl:wait("Squeeze")
+		if hold then
+			hold:face(ctx.root.Position)
+		end
+		if hum and hum.Health > cfg.minHealth then
+			local amount = math.min(DMG.ChokeTick, hum.Health - cfg.minHealth)
+			HitService.damage(ctx.character, target, amount)
+		end
+		local tr = rootOf(target)
+		if tr then
+			fx("Impact", tr.Position + Vector3.new(0, 1.4, 0), 0.35)
+		end
+	end
+	tl:wait("Release")
+	if hold then
+		hold:release(Vector3.new(0, -25, 0), 1.2)
 	end
 	fx("TKEnd", target)
-	hit(ctx, target, DMG.ReverseLaunch, nil, nil, 1.4)
-	fx("Shockwave", spot - look * 2, -look)
 	tl:finish()
 end
 
@@ -715,6 +776,115 @@ Abilities.Singularity = function(ctx)
 		fx("TKEnd", model)
 		HitService.damage(ctx.character, model, DMG.SingularityBoom)
 	end
+	tl:finish()
+end
+
+----------------------------------------------------------------------
+-- VOID CHARGE (hold B): grow a black hole overhead, let go to send it.
+-- Not in the normal ability table: KapriServer drives start/release.
+----------------------------------------------------------------------
+local RunService = game:GetService("RunService")
+Abilities.Void = {}
+
+local function overhead(root, size)
+	return root.Position + Vector3.new(0, 3.4 + size / 2, 0)
+end
+
+function Abilities.Void.start(ctx)
+	local cfg = Config.Abilities.VoidCharge
+	local hole = BlackHole.new(overhead(ctx.root, cfg.minSize), cfg.minSize)
+	hole:growTo(cfg.maxSize, cfg.maxCharge)
+	local session = { hole = hole, start = os.clock() }
+	fx("Aura", ctx.character, cfg.autoRelease)
+	session.conn = RunService.Heartbeat:Connect(function()
+		if not (ctx.root.Parent and ctx.humanoid.Health > 0) then
+			session.conn:Disconnect()
+			hole:destroy()
+			return
+		end
+		hole:setPosition(overhead(ctx.root, hole.size))
+	end)
+	return session
+end
+
+local function detonate(ctx, hole, charge)
+	local pos = hole.position
+	local radius = 7 + hole.size * 1.6
+	task.spawn(hole.collapse, hole, 0.12)
+	fx("Crush", pos)
+	fx("Explosion", pos, radius)
+	local damage = DMG.VoidOrbMin + (DMG.VoidOrbMax - DMG.VoidOrbMin) * charge
+	for _, model in ipairs(HitService.queryRadius(pos, radius, { ctx.character })) do
+		local tr = rootOf(model)
+		if tr then
+			local away = flat(tr.Position - pos)
+			HitService.damage(ctx.character, model, damage)
+			-- server-owned throw so the flight isn't cut short
+			local h = Telekinesis.hold(model, tr.Position, 200)
+			local v = away * (140 + 140 * charge) + Vector3.new(0, 70 + 90 * charge, 0)
+			if h then
+				h:release(v, 2)
+			else
+				HitService.knockback(model, v, 2)
+			end
+		end
+	end
+end
+
+-- Returns once the hole is thrown; it keeps flying on its own.
+function Abilities.Void.release(ctx, session)
+	local cfg = Config.Abilities.VoidCharge
+	session.conn:Disconnect()
+	local hole = session.hole
+	if not hole.model.Parent then
+		return
+	end
+	hole.growToken = nil -- stop growing where it is
+	local charge = math.clamp((os.clock() - session.start) / cfg.maxCharge, 0, 1)
+	local tl = Timeline.new(cfg.releaseAnim)
+	tl:wait("Throw")
+	if not hole.model.Parent then
+		return
+	end
+	local target = ctx.target
+	local function aimPoint()
+		local tr = target and HitService.isAlive(target) and rootOf(target)
+		if tr then
+			return tr.Position
+		end
+		return nil
+	end
+	local p = aimPoint() or ctx.aim or (hole.position + ctx.root.CFrame.LookVector * 50)
+	local dir = (p - hole.position)
+	dir = dir.Magnitude > 0.1 and dir.Unit or ctx.root.CFrame.LookVector
+	fx("Shockwave", hole.position, dir)
+	task.spawn(function()
+		local travelled = 0
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { ctx.character, hole.model }
+		while hole.model.Parent do
+			local dt = RunService.Heartbeat:Wait()
+			local tp = aimPoint()
+			if tp then
+				-- homes in on the target
+				local want = tp - hole.position
+				if want.Magnitude > 0.1 then
+					dir = dir:Lerp(want.Unit, math.min(1, dt * 8)).Unit
+				end
+			end
+			local step = dir * cfg.speed * dt
+			local wall = workspace:Raycast(hole.position, step + dir * hole.size / 2, params)
+			hole:setPosition(hole.position + step)
+			travelled += step.Magnitude
+			local touching = #HitService.queryRadius(hole.position, hole.size / 2 + 2.5, { ctx.character }) > 0
+			local hitWall = wall and not wall.Instance:FindFirstAncestorOfClass("Model")
+			if touching or hitWall or travelled > cfg.maxTravel then
+				detonate(ctx, hole, charge)
+				return
+			end
+		end
+	end)
 	tl:finish()
 end
 

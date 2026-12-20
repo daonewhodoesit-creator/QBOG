@@ -158,7 +158,8 @@ Data.TeleportStrike = {
 }
 
 -- PHANTOM EXECUTION (X): five blinks from five angles while the enemy is pinned,
--- then Kapri steps back, raises one hand, vanishes completely... and drops out of the sky.
+-- then Kapri steps back, raises one hand, vanishes completely and drops out of the sky.
+-- Once they're in the ground he rises, forms a black hole and dives down with it.
 do
 	local kfs = { { t = 0, reset = true, e = "snap" }, { t = 0.08, e = "linear", p = join(CROUCH, VANISH, { LT = { 0, 0, 0, 0, -0.35, 0 } }) } }
 	local strikes = { JAB, HOOK, KNEE, BACKFIST, DOUBLE_PALM }
@@ -183,8 +184,26 @@ do
 		LT = { -15, 0, 0, 0, -1.0, 0 }, UT = { -40, 0, 0 }, H = { 20, 0, 0 },
 		RUA = { 50, 0, 15 }, RLA = { 0, 0, 0 }, LUA = { 50, 0, -15 }, LLA = { 0, 0, 0 },
 	}) })
-	table.insert(kfs, { t = 2.35, p = { UT = { -36, 0, 0 }, H = { 10, 0, 0 } } })
-	table.insert(kfs, { t = 2.8, reset = true, m = { "End" } })
+	table.insert(kfs, { t = 2.3, e = "linear", p = { UT = { -36, 0, 0 }, H = { 10, 0, 0 } } })
+	-- he leaves them in the crater and reappears high above, a black hole forming over his hands
+	table.insert(kfs, { t = 2.4, e = "linear", m = { "Vanish" }, p = VANISH })
+	table.insert(kfs, { t = 2.5, e = "settle", m = { "Appear" }, p = join(FLOAT, {
+		LT = { 0, 0, 0, 0, 0, 0 }, UT = { 8, 0, 0 }, H = { -30, 0, 0 },
+		RUA = { 160, 0, 18 }, RLA = { 35, 0, 0 }, RH = { 0, 0, 0 }, LUA = { 160, 0, -18 }, LLA = { 35, 0, 0 }, LH = { 0, 0, 0 },
+	}) })
+	table.insert(kfs, { t = 2.75, e = "linear", m = { "Charge" }, p = { UT = { 12, 0, 0 }, RUA = { 166, 0, 12 }, LUA = { 166, 0, -12 }, RLA = { 25, 0, 0 }, LLA = { 25, 0, 0 } } })
+	table.insert(kfs, { t = 3.0, e = "snap", p = { UT = { 14, 0, 0 }, H = { -38, 0, 0 }, RUA = { 170, 0, 8 }, LUA = { 170, 0, -8 } } })
+	-- the dive: everything goes down with the black hole leading
+	table.insert(kfs, { t = 3.1, e = "linear", m = { "Descend" }, p = join(TUCK, {
+		LT = { -20, 0, 0, 0, 0, 0 }, UT = { -30, 0, 0 }, H = { 15, 0, 0 },
+		RUA = { 120, 0, 10 }, RLA = { 10, 0, 0 }, LUA = { 120, 0, -10 }, LLA = { 10, 0, 0 },
+	}) })
+	table.insert(kfs, { t = 3.3, e = "settle", m = { "Collapse" }, p = join(DEEP, {
+		LT = { -15, 0, 0, 0, -1.1, 0 }, UT = { -45, 0, 0 }, H = { 25, 0, 0 },
+		RUA = { 55, 0, 20 }, RLA = { 0, 0, 0 }, RH = { 40, 0, 0 }, LUA = { 55, 0, -20 }, LLA = { 0, 0, 0 }, LH = { 40, 0, 0 },
+	}) })
+	table.insert(kfs, { t = 3.65, p = { UT = { -38, 0, 0 }, H = { 15, 0, 0 } } })
+	table.insert(kfs, { t = 4.2, reset = true, m = { "End" } })
 	Data.PhantomExecution = { priority = "Action2", fadeIn = 0.05, fadeOut = 0.35, keyframes = kfs }
 end
 
@@ -372,13 +391,31 @@ Data.VoidRend = {
 ----------------------------------------------------------------------
 -- COMBINED
 ----------------------------------------------------------------------
--- SKYBREAKER (C): fling them skyward, blink behind for a midair roundhouse,
--- blink above them and spike them into the ground.
-Data.SkyBreaker = {
-	priority = "Action2", fadeIn = 0.06, fadeOut = 0.3,
-	keyframes = {
-		{ t = 0, reset = true, e = "snap" },
-		{ t = 0.14, e = "snap", p = join(CROUCH, { LT = { 0, 0, 0, 0, -0.45, 0 }, UT = { -15, 10, 0 }, RUA = { -20, 0, 15 }, RLA = { 40, 0, 0 }, RH = { -30, 0, 0 } }) },
+-- SKYBREAKER (C): lift them with telekinesis, blink around them for four strikes,
+-- fling them skyward, blink behind for a midair roundhouse, then blink above and
+-- spike them into the ground. (Phantom Orbit + Skyward Ambush + Gravity Drop)
+do
+	local kfs = {
+		{ t = 0, reset = true, e = "settle" },
+		{ t = 0.2, m = { "Lift" }, p = TK_HOLD },
+	}
+	local variants = {
+		PALM_R,
+		PALM_L,
+		DOUBLE_PALM,
+		join(TK_HOLD, { LUA = { 60, 0, -30 }, LLA = { 40, 0, 0 }, UT = { 0, 20, 0 } }),
+	}
+	local s = 0.45
+	for _, v in ipairs(variants) do
+		table.insert(kfs, { t = s, e = "linear", m = { "Vanish" }, p = VANISH })
+		table.insert(kfs, { t = s + 0.05, e = "snap", m = { "Appear" }, p = join(STANCE, CROUCH, { LT = { 0, 0, 0, 0, -0.3, 0 } }, v) })
+		table.insert(kfs, { t = s + 0.1, e = "settle", m = { "Hit" }, p = v })
+		s += 0.25
+	end
+	-- s == 1.45: straight into the sky fling
+	local o = s
+	local rest = {
+		{ t = 0.14, e = "snap", p = join(CROUCH, { LT = { 0, 0, 0, 0, -0.45, 0 }, UT = { -15, 10, 0 }, RUA = { -20, 0, 15 }, RLA = { 40, 0, 0 }, RH = { -30, 0, 0 }, LUA = { 0, 0, -10 }, LLA = { 20, 0, 0 } }) },
 		-- the upward fling
 		{ t = 0.3, e = "settle", m = { "Launch" }, p = join(STAND, { LT = { 0, 0, 0, 0, 0.2, 0 }, UT = { 10, 10, 0 }, H = { 25, 0, 0 }, RUA = { 172, 0, 0 }, RLA = { 5, 0, 0 }, RH = { 10, 0, 0 } }) },
 		{ t = 0.42, e = "linear", m = { "Vanish" }, p = VANISH },
@@ -403,39 +440,18 @@ Data.SkyBreaker = {
 		{ t = 1.17, p = { UT = { -20, 0, 0 }, RUA = { 30, 0, 40 }, LUA = { 30, 0, -40 } } },
 		{ t = 1.42, e = "settle", p = join(DEEP, { LT = { -8, 0, 0, 0, -0.8, 0 }, UT = { -20, 0, 0 }, H = { 15, 0, 0 } }) },
 		{ t = 1.85, reset = true, m = { "End" } },
-	},
-}
-
-do
-	local kfs = {
-		{ t = 0, reset = true, e = "settle" },
-		{ t = 0.2, m = { "Lift" }, p = TK_HOLD },
 	}
-	local variants = {
-		PALM_R,
-		PALM_L,
-		DOUBLE_PALM,
-		join(TK_HOLD, { LUA = { 60, 0, -30 }, LLA = { 40, 0, 0 }, UT = { 0, 20, 0 } }),
-	}
-	local s = 0.45
-	for _, v in ipairs(variants) do
-		table.insert(kfs, { t = s, e = "linear", m = { "Vanish" }, p = VANISH })
-		table.insert(kfs, { t = s + 0.05, e = "snap", m = { "Appear" }, p = join(STANCE, CROUCH, { LT = { 0, 0, 0, 0, -0.3, 0 } }, v) })
-		table.insert(kfs, { t = s + 0.1, e = "settle", m = { "Hit" }, p = v })
-		s += 0.25
+	for _, kf in ipairs(rest) do
+		kf.t += o
+		table.insert(kfs, kf)
 	end
-	-- s == 1.45
-	table.insert(kfs, { t = s + 0.05, e = "snap", p = join(STANCE, TK_HOLD, { RH = { 20, 0, 0 } }) })
-	table.insert(kfs, { t = s + 0.15, e = "settle", m = { "Crush" }, p = join(CROUCH, {
-		LT = { 0, 0, 0, 0, -0.3, 0 }, UT = { -12, 20, 0 }, H = { -12, -10, 0 }, RUA = { 80, 0, 0 }, RLA = { 35, 0, 0 }, RH = { -30, 0, 0 },
-	}) })
-	table.insert(kfs, { t = 2.0, reset = true, m = { "End" } })
-	Data.PhantomOrbit = { priority = "Action2", fadeIn = 0.06, fadeOut = 0.3, keyframes = kfs }
+	Data.SkyBreaker = { priority = "Action2", fadeIn = 0.06, fadeOut = 0.3, keyframes = kfs }
 end
 
-Data.ReversePull = {
-	priority = "Action2", fadeIn = 0.06, fadeOut = 0.3,
-	keyframes = {
+-- REVERSE PULL (H): yank them across the field, rise into the air and hold them
+-- up by the throat with telekinesis. Each squeeze hurts, but it never kills.
+do
+	local kfs = {
 		{ t = 0, reset = true, e = "settle" },
 		{ t = 0.12, e = "snap", p = { UT = { 0, 15, 0 }, RUA = { 95, 0, 0 }, RLA = { 0, 0, 0 }, RH = { -20, 0, 0 } } },
 		-- yank: whole body leans back into it
@@ -444,14 +460,53 @@ Data.ReversePull = {
 			RUA = { 20, 0, 10 }, RLA = { 125, 0, 0 }, RH = { -30, 0, 0 },
 			LUL = { 25, 0, -4 }, LLL = { -30, 0, 0 }, RUL = { -5, 0, 2 }, RLL = { -20, 0, 0 },
 		} },
-		{ t = 0.42, e = "linear", m = { "Vanish" }, p = VANISH },
-		{ t = 0.5, e = "snap", m = { "Appear" }, p = join(CROUCH, {
-			LT = { 0, 0, 0, 0, -0.45, 0 }, UT = { -10, 0, 0 }, H = { 0, 0, 0 },
-			RUA = { -30, 0, 20 }, RLA = { 100, 0, 0 }, LUA = { -30, 0, -20 }, LLA = { 100, 0, 0 },
+		-- rising: arm straightens out at their throat, fingers curled
+		{ t = 0.5, e = "smooth", m = { "Rise" }, p = join(FLOAT, {
+			LT = { 0, 0, 0, 0, 0, 0 }, UT = { 4, 8, 0 }, H = { -10, -6, 0 },
+			RUA = { 112, 0, 8 }, RLA = { 8, 0, 0 }, RH = { -35, 0, 0 },
+			LUA = { 5, 0, -18 }, LLA = { 25, 0, 0 },
 		}) },
-		{ t = 0.62, e = "settle", m = { "Launch" }, p = join(LUNGE_L, DOUBLE_PALM, { LT = { -8, 0, 0, 0, -0.4, 0 } }) },
-		{ t = 0.75, p = { UT = { -24, 0, 0 } } },
-		{ t = 1.3, reset = true, m = { "End" } },
+	}
+	-- five squeezes, each a little tremor and a tighter grip
+	local t = 0.9
+	for i = 1, 5 do
+		table.insert(kfs, { t = t, e = "snap", m = { "Squeeze" }, p = { RUA = { 116, 0, 6 }, RLA = { 4, 0, 0 }, RH = { -48, 0, 0 }, UT = { 2, 10, 0 }, H = { -14, -8, 0 } } })
+		table.insert(kfs, { t = t + 0.18, e = "smooth", p = { RUA = { 110, 0, 9 }, RLA = { 10, 0, 0 }, RH = { -30, 0, 0 }, UT = { 4, 8, 0 }, H = { -10, -6, 0 } } })
+		t += 0.4
+	end
+	-- t == 2.9: lets them drop, unbothered
+	table.insert(kfs, { t = t, e = "settle", m = { "Release" }, p = { RUA = { 70, 0, 20 }, RLA = { 20, 0, 0 }, RH = { 25, 0, 0 }, UT = { 0, 0, 0 }, H = { 5, 0, 0 } } })
+	table.insert(kfs, { t = t + 0.6, reset = true, m = { "End" } })
+	Data.ReversePull = { priority = "Action2", fadeIn = 0.06, fadeOut = 0.35, keyframes = kfs }
+end
+
+-- VOID CHARGE (hold B): both hands overhead feeding a growing black hole.
+Data.VoidCharge = {
+	priority = "Action3", fadeIn = 0.15, fadeOut = 0.1, looped = true,
+	keyframes = {
+		{ t = 0, p = join(STANCE, CROUCH, {
+			LT = { 0, 0, 0, 0, -0.35, 0 }, UT = { 10, 0, 0 }, H = { -30, 0, 0 },
+			RUA = { 160, 0, 22 }, RLA = { 40, 0, 0 }, RH = { 10, 0, 0 }, LUA = { 160, 0, -22 }, LLA = { 40, 0, 0 }, LH = { 10, 0, 0 },
+		}) },
+		{ t = 0.4, p = { UT = { 12, 0, 0 }, RUA = { 164, 0, 18 }, LUA = { 164, 0, -18 }, RLA = { 34, 0, 0 }, LLA = { 34, 0, 0 } } },
+		{ t = 0.8, p = { UT = { 10, 0, 0 }, RUA = { 160, 0, 22 }, LUA = { 160, 0, -22 }, RLA = { 40, 0, 0 }, LLA = { 40, 0, 0 } } },
+	},
+}
+
+-- VOID RELEASE (let go of B): hurls the black hole forward.
+Data.VoidRelease = {
+	priority = "Action4", fadeIn = 0.04, fadeOut = 0.3,
+	keyframes = {
+		{ t = 0, e = "snap", p = join(STANCE, CROUCH, {
+			LT = { 0, 0, 0, 0, -0.35, 0 }, UT = { 14, 0, 0 }, H = { -30, 0, 0 },
+			RUA = { 170, 0, 15 }, RLA = { 30, 0, 0 }, LUA = { 170, 0, -15 }, LLA = { 30, 0, 0 },
+		}) },
+		{ t = 0.14, e = "settle", m = { "Throw" }, p = join(LUNGE_L, {
+			LT = { -8, 0, 0, 0, -0.4, 0 }, UT = { -26, 0, 0 }, H = { 10, 0, 0 },
+			RUA = { 95, 0, 12 }, RLA = { 0, 0, 0 }, RH = { 50, 0, 0 }, LUA = { 95, 0, -12 }, LLA = { 0, 0, 0 }, LH = { 50, 0, 0 },
+		}) },
+		{ t = 0.35, p = { UT = { -22, 0, 0 } } },
+		{ t = 0.7, reset = true, m = { "End" } },
 	},
 }
 

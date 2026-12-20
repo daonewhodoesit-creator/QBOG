@@ -21,6 +21,7 @@ local controller, character, humanoid
 local busyUntil = 0
 local cooldowns = {}
 local barrierOn = false
+local voidOn = false -- holding B
 
 ----------------------------------------------------------------------
 -- Character
@@ -29,7 +30,7 @@ local function onCharacter(char)
 	character = char
 	humanoid = char:WaitForChild("Humanoid")
 	controller = AnimationController.new(char)
-	busyUntil, barrierOn = 0, false
+	busyUntil, barrierOn, voidOn = 0, false, false
 end
 if player.Character then
 	task.spawn(onCharacter, player.Character)
@@ -70,7 +71,7 @@ end
 -- Casting
 ----------------------------------------------------------------------
 local function cast(abilityName)
-	if not (controller and humanoid and humanoid.Health > 0) or barrierOn then
+	if not (controller and humanoid and humanoid.Health > 0) or barrierOn or voidOn then
 		return
 	end
 	if abilityName == "TeleportDash" and humanoid.FloorMaterial == Enum.Material.Air then
@@ -109,6 +110,32 @@ local function setBarrier(on)
 	end
 end
 
+-- Hold B: a black hole grows over Kapri's head. Let go: it flies at the target.
+local function setVoid(on)
+	if not (controller and humanoid and humanoid.Health > 0) then
+		return
+	end
+	local cfg = Config.Abilities.VoidCharge
+	if on then
+		local now = os.clock()
+		if voidOn or barrierOn or now < busyUntil or now < (cooldowns.VoidCharge or 0) then
+			return
+		end
+		voidOn = true
+		controller:Play(cfg.anim)
+		AbilityRemote:FireServer("VoidCharge", nil, nil, "charge")
+	elseif voidOn then
+		voidOn = false
+		controller:Stop(cfg.anim)
+		controller:Play(cfg.releaseAnim)
+		local def = Library.Get(cfg.releaseAnim)
+		cooldowns.VoidCharge = os.clock() + cfg.cooldown
+		busyUntil = os.clock() + (def and def.length or 0.7)
+		local aim, target = aimInfo()
+		AbilityRemote:FireServer("VoidCharge", aim, target, "release")
+	end
+end
+
 ----------------------------------------------------------------------
 -- Server -> client
 ----------------------------------------------------------------------
@@ -128,10 +155,14 @@ EffectRemote.OnClientEvent:Connect(function(kind, ...)
 		end
 		if abilityName == "TKBarrier" then
 			barrierOn = false
+		elseif abilityName == "VoidCharge" then
+			voidOn = false
 		else
 			cooldowns[abilityName] = os.clock() + 0.3
 			busyUntil = 0
 		end
+	elseif kind == "VoidAutoRelease" then
+		setVoid(false)
 	else
 		local fn = Effects[kind]
 		if fn then
@@ -151,15 +182,19 @@ for name, cfg in pairs(Config.Abilities) do
 end
 
 local function onPressed(b)
-	if b.hold then
+	if b.name == "TKBarrier" then
 		setBarrier(true)
+	elseif b.name == "VoidCharge" then
+		setVoid(true)
 	else
 		cast(b.name)
 	end
 end
 local function onReleased(b)
-	if b.hold then
+	if b.name == "TKBarrier" then
 		setBarrier(false)
+	elseif b.name == "VoidCharge" then
+		setVoid(false)
 	end
 end
 
@@ -207,8 +242,8 @@ end
 ----------------------------------------------------------------------
 local ORDER = {
 	{ "Teleport", { "TeleportDash", "BehindTeleport", "TeleportStrike", "PhantomExecution", "VoidRend" } },
-	{ "Telekinesis", { "TKGrab", "TKSlam", "TKThrow", "ObjectBarrage", "ForcePush", "ForceCrush", "FloatingCombo", "TKBarrier" } },
-	{ "Combined", { "SkyBreaker", "PhantomOrbit", "ReversePull", "Singularity" } },
+	{ "Telekinesis", { "TKGrab", "TKSlam", "TKThrow", "ObjectBarrage", "ForcePush", "ForceCrush", "FloatingCombo", "TKBarrier", "VoidCharge" } },
+	{ "Combined", { "SkyBreaker", "ReversePull", "Singularity" } },
 }
 local function keyText(key)
 	local names = { One = "1", Two = "2", Three = "3", Four = "4", Five = "5", Six = "6" }
@@ -260,6 +295,32 @@ for _, group in ipairs(ORDER) do
 	end
 end
 addLabel("Aim with the mouse cursor", Color3.fromRGB(170, 160, 200))
+
+-- Reset button (or press P): brings every test dummy back in front of you, full health.
+local resetButton = Instance.new("TextButton")
+resetButton.Name = "ResetDummies"
+resetButton.Size = UDim2.new(1, 0, 0, 26)
+resetButton.BackgroundColor3 = Color3.fromRGB(90, 30, 170)
+resetButton.TextColor3 = Color3.new(1, 1, 1)
+resetButton.Font = Enum.Font.GothamBold
+resetButton.TextSize = 13
+resetButton.Text = "Reset Dummies [P]"
+order += 1
+resetButton.LayoutOrder = order
+Instance.new("UICorner").Parent = resetButton
+resetButton.Parent = frame
+local function resetDummies()
+	local remote = Remotes:FindFirstChild("ResetDummies")
+	if remote then
+		remote:FireServer()
+	end
+end
+resetButton.Activated:Connect(resetDummies)
+UserInputService.InputBegan:Connect(function(input, processed)
+	if not processed and input.KeyCode == Enum.KeyCode.P then
+		resetDummies()
+	end
+end)
 gui.Parent = player:WaitForChild("PlayerGui")
 
 task.spawn(function()

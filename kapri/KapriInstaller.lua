@@ -11,6 +11,7 @@ local kapri = ensure(RS, "Kapri", "Folder")
 local remotes = ensure(kapri, "Remotes", "Folder")
 ensure(remotes, "Ability", "RemoteEvent")
 ensure(remotes, "Effect", "RemoteEvent")
+ensure(remotes, "ResetDummies", "RemoteEvent")
 local function put(parentPath, name, class, src)
 	local parent = game
 	for part in parentPath:gmatch("[^%.]+") do if part ~= "game" then parent = parent:FindFirstChild(part) or game:GetService(part) end end
@@ -44,8 +45,9 @@ Config.AnimationIds = {
 	ForceCrush         = "", -- PLACEHOLDER
 	FloatingCombo      = "", -- PLACEHOLDER
 	BarrierHold        = "", -- PLACEHOLDER
+	VoidCharge         = "", -- PLACEHOLDER
+	VoidRelease        = "", -- PLACEHOLDER
 	SkyBreaker         = "", -- PLACEHOLDER
-	PhantomOrbit       = "", -- PLACEHOLDER
 	ReversePull        = "", -- PLACEHOLDER
 	Singularity        = "", -- PLACEHOLDER
 }
@@ -69,11 +71,13 @@ Config.Abilities = {
 	ForcePush          = { key = Enum.KeyCode.Four,  anim = "ForcePush",          cooldown = 4,   range = 16 },
 	ForceCrush         = { key = Enum.KeyCode.Five,  anim = "ForceCrush",         cooldown = 8,   range = 45 },
 	FloatingCombo      = { key = Enum.KeyCode.Six,   anim = "FloatingCombo",      cooldown = 8,   range = 25 },
-	TKBarrier          = { key = Enum.KeyCode.B,     anim = "BarrierHold",        cooldown = 5,   range = 0, hold = true, maxDuration = 4 },
+	TKBarrier          = { key = Enum.KeyCode.V,     anim = "BarrierHold",        cooldown = 5,   range = 0, hold = true, maxDuration = 4 },
+	-- hold B to charge a black hole, let go to send it at the enemy
+	VoidCharge         = { key = Enum.KeyCode.B,     anim = "VoidCharge",         cooldown = 8,   range = 120, hold = true,
+		releaseAnim = "VoidRelease", maxCharge = 2.5, autoRelease = 4, minSize = 1.5, maxSize = 7, speed = 85, maxTravel = 160 },
 	-- Combined
-	SkyBreaker         = { key = Enum.KeyCode.C,     anim = "SkyBreaker",         cooldown = 10,  range = 40 }, -- Skyward Ambush + Gravity Drop
-	PhantomOrbit       = { key = Enum.KeyCode.G,     anim = "PhantomOrbit",       cooldown = 10,  range = 40 },
-	ReversePull        = { key = Enum.KeyCode.H,     anim = "ReversePull",        cooldown = 8,   range = 45 },
+	SkyBreaker         = { key = Enum.KeyCode.C,     anim = "SkyBreaker",         cooldown = 12,  range = 40 }, -- Phantom Orbit + Skyward Ambush + Gravity Drop
+	ReversePull        = { key = Enum.KeyCode.H,     anim = "ReversePull",        cooldown = 9,   range = 90, chokeHeight = 9, minHealth = 10 }, -- pull in, float, choke (never kills)
 	Singularity        = { key = Enum.KeyCode.Y,     anim = "Singularity",        cooldown = 20,  range = 30 },
 }
 
@@ -99,7 +103,10 @@ Config.Damage = {
 	SkySlam        = 28,
 	OrbitHit       = 5,
 	OrbitCrush     = 20,
-	ReverseLaunch  = 20,
+	ChokeTick      = 4,  -- per squeeze; the choke always leaves them alive
+	BlackHoleDrop  = 60, -- Phantom Execution's black-hole finisher
+	VoidOrbMin     = 20, -- B at no charge
+	VoidOrbMax     = 70, -- B at full charge
 	SingularityHit = 6,
 	SingularityBoom= 30,
 }
@@ -109,13 +116,13 @@ Config.CastWalkSpeed = 4
 Config.NormalWalkSpeed = 16
 
 -- Power aura: every ability builds power (0 to 1); it fades when Kapri rests.
--- More power = more white-violet arcs whipping around him, more sparks, brighter glow.
+-- More power = more dark purple arcs whipping around him, more haze and sparks.
 Config.Power = {
 	Gain = {
 		Default = 0.08,
 		TeleportDash = 0.025, AirTeleport = 0.025, -- spammable, so small
 		TKBarrier = 0.05,
-		PhantomExecution = 0.18, VoidRend = 0.25, Singularity = 0.25,
+		PhantomExecution = 0.2, VoidRend = 0.25, Singularity = 0.25, VoidCharge = 0.2, SkyBreaker = 0.15,
 	},
 	DecayDelay = 6,        -- seconds without an ability before it starts fading
 	DecayPerSecond = 0.04, -- full to empty in about 25 seconds
@@ -291,7 +298,8 @@ Data.TeleportStrike = {
 }
 
 -- PHANTOM EXECUTION (X): five blinks from five angles while the enemy is pinned,
--- then Kapri steps back, raises one hand, vanishes completely... and drops out of the sky.
+-- then Kapri steps back, raises one hand, vanishes completely and drops out of the sky.
+-- Once they're in the ground he rises, forms a black hole and dives down with it.
 do
 	local kfs = { { t = 0, reset = true, e = "snap" }, { t = 0.08, e = "linear", p = join(CROUCH, VANISH, { LT = { 0, 0, 0, 0, -0.35, 0 } }) } }
 	local strikes = { JAB, HOOK, KNEE, BACKFIST, DOUBLE_PALM }
@@ -316,8 +324,26 @@ do
 		LT = { -15, 0, 0, 0, -1.0, 0 }, UT = { -40, 0, 0 }, H = { 20, 0, 0 },
 		RUA = { 50, 0, 15 }, RLA = { 0, 0, 0 }, LUA = { 50, 0, -15 }, LLA = { 0, 0, 0 },
 	}) })
-	table.insert(kfs, { t = 2.35, p = { UT = { -36, 0, 0 }, H = { 10, 0, 0 } } })
-	table.insert(kfs, { t = 2.8, reset = true, m = { "End" } })
+	table.insert(kfs, { t = 2.3, e = "linear", p = { UT = { -36, 0, 0 }, H = { 10, 0, 0 } } })
+	-- he leaves them in the crater and reappears high above, a black hole forming over his hands
+	table.insert(kfs, { t = 2.4, e = "linear", m = { "Vanish" }, p = VANISH })
+	table.insert(kfs, { t = 2.5, e = "settle", m = { "Appear" }, p = join(FLOAT, {
+		LT = { 0, 0, 0, 0, 0, 0 }, UT = { 8, 0, 0 }, H = { -30, 0, 0 },
+		RUA = { 160, 0, 18 }, RLA = { 35, 0, 0 }, RH = { 0, 0, 0 }, LUA = { 160, 0, -18 }, LLA = { 35, 0, 0 }, LH = { 0, 0, 0 },
+	}) })
+	table.insert(kfs, { t = 2.75, e = "linear", m = { "Charge" }, p = { UT = { 12, 0, 0 }, RUA = { 166, 0, 12 }, LUA = { 166, 0, -12 }, RLA = { 25, 0, 0 }, LLA = { 25, 0, 0 } } })
+	table.insert(kfs, { t = 3.0, e = "snap", p = { UT = { 14, 0, 0 }, H = { -38, 0, 0 }, RUA = { 170, 0, 8 }, LUA = { 170, 0, -8 } } })
+	-- the dive: everything goes down with the black hole leading
+	table.insert(kfs, { t = 3.1, e = "linear", m = { "Descend" }, p = join(TUCK, {
+		LT = { -20, 0, 0, 0, 0, 0 }, UT = { -30, 0, 0 }, H = { 15, 0, 0 },
+		RUA = { 120, 0, 10 }, RLA = { 10, 0, 0 }, LUA = { 120, 0, -10 }, LLA = { 10, 0, 0 },
+	}) })
+	table.insert(kfs, { t = 3.3, e = "settle", m = { "Collapse" }, p = join(DEEP, {
+		LT = { -15, 0, 0, 0, -1.1, 0 }, UT = { -45, 0, 0 }, H = { 25, 0, 0 },
+		RUA = { 55, 0, 20 }, RLA = { 0, 0, 0 }, RH = { 40, 0, 0 }, LUA = { 55, 0, -20 }, LLA = { 0, 0, 0 }, LH = { 40, 0, 0 },
+	}) })
+	table.insert(kfs, { t = 3.65, p = { UT = { -38, 0, 0 }, H = { 15, 0, 0 } } })
+	table.insert(kfs, { t = 4.2, reset = true, m = { "End" } })
 	Data.PhantomExecution = { priority = "Action2", fadeIn = 0.05, fadeOut = 0.35, keyframes = kfs }
 end
 
@@ -505,13 +531,31 @@ Data.VoidRend = {
 ----------------------------------------------------------------------
 -- COMBINED
 ----------------------------------------------------------------------
--- SKYBREAKER (C): fling them skyward, blink behind for a midair roundhouse,
--- blink above them and spike them into the ground.
-Data.SkyBreaker = {
-	priority = "Action2", fadeIn = 0.06, fadeOut = 0.3,
-	keyframes = {
-		{ t = 0, reset = true, e = "snap" },
-		{ t = 0.14, e = "snap", p = join(CROUCH, { LT = { 0, 0, 0, 0, -0.45, 0 }, UT = { -15, 10, 0 }, RUA = { -20, 0, 15 }, RLA = { 40, 0, 0 }, RH = { -30, 0, 0 } }) },
+-- SKYBREAKER (C): lift them with telekinesis, blink around them for four strikes,
+-- fling them skyward, blink behind for a midair roundhouse, then blink above and
+-- spike them into the ground. (Phantom Orbit + Skyward Ambush + Gravity Drop)
+do
+	local kfs = {
+		{ t = 0, reset = true, e = "settle" },
+		{ t = 0.2, m = { "Lift" }, p = TK_HOLD },
+	}
+	local variants = {
+		PALM_R,
+		PALM_L,
+		DOUBLE_PALM,
+		join(TK_HOLD, { LUA = { 60, 0, -30 }, LLA = { 40, 0, 0 }, UT = { 0, 20, 0 } }),
+	}
+	local s = 0.45
+	for _, v in ipairs(variants) do
+		table.insert(kfs, { t = s, e = "linear", m = { "Vanish" }, p = VANISH })
+		table.insert(kfs, { t = s + 0.05, e = "snap", m = { "Appear" }, p = join(STANCE, CROUCH, { LT = { 0, 0, 0, 0, -0.3, 0 } }, v) })
+		table.insert(kfs, { t = s + 0.1, e = "settle", m = { "Hit" }, p = v })
+		s += 0.25
+	end
+	-- s == 1.45: straight into the sky fling
+	local o = s
+	local rest = {
+		{ t = 0.14, e = "snap", p = join(CROUCH, { LT = { 0, 0, 0, 0, -0.45, 0 }, UT = { -15, 10, 0 }, RUA = { -20, 0, 15 }, RLA = { 40, 0, 0 }, RH = { -30, 0, 0 }, LUA = { 0, 0, -10 }, LLA = { 20, 0, 0 } }) },
 		-- the upward fling
 		{ t = 0.3, e = "settle", m = { "Launch" }, p = join(STAND, { LT = { 0, 0, 0, 0, 0.2, 0 }, UT = { 10, 10, 0 }, H = { 25, 0, 0 }, RUA = { 172, 0, 0 }, RLA = { 5, 0, 0 }, RH = { 10, 0, 0 } }) },
 		{ t = 0.42, e = "linear", m = { "Vanish" }, p = VANISH },
@@ -536,39 +580,18 @@ Data.SkyBreaker = {
 		{ t = 1.17, p = { UT = { -20, 0, 0 }, RUA = { 30, 0, 40 }, LUA = { 30, 0, -40 } } },
 		{ t = 1.42, e = "settle", p = join(DEEP, { LT = { -8, 0, 0, 0, -0.8, 0 }, UT = { -20, 0, 0 }, H = { 15, 0, 0 } }) },
 		{ t = 1.85, reset = true, m = { "End" } },
-	},
-}
-
-do
-	local kfs = {
-		{ t = 0, reset = true, e = "settle" },
-		{ t = 0.2, m = { "Lift" }, p = TK_HOLD },
 	}
-	local variants = {
-		PALM_R,
-		PALM_L,
-		DOUBLE_PALM,
-		join(TK_HOLD, { LUA = { 60, 0, -30 }, LLA = { 40, 0, 0 }, UT = { 0, 20, 0 } }),
-	}
-	local s = 0.45
-	for _, v in ipairs(variants) do
-		table.insert(kfs, { t = s, e = "linear", m = { "Vanish" }, p = VANISH })
-		table.insert(kfs, { t = s + 0.05, e = "snap", m = { "Appear" }, p = join(STANCE, CROUCH, { LT = { 0, 0, 0, 0, -0.3, 0 } }, v) })
-		table.insert(kfs, { t = s + 0.1, e = "settle", m = { "Hit" }, p = v })
-		s += 0.25
+	for _, kf in ipairs(rest) do
+		kf.t += o
+		table.insert(kfs, kf)
 	end
-	-- s == 1.45
-	table.insert(kfs, { t = s + 0.05, e = "snap", p = join(STANCE, TK_HOLD, { RH = { 20, 0, 0 } }) })
-	table.insert(kfs, { t = s + 0.15, e = "settle", m = { "Crush" }, p = join(CROUCH, {
-		LT = { 0, 0, 0, 0, -0.3, 0 }, UT = { -12, 20, 0 }, H = { -12, -10, 0 }, RUA = { 80, 0, 0 }, RLA = { 35, 0, 0 }, RH = { -30, 0, 0 },
-	}) })
-	table.insert(kfs, { t = 2.0, reset = true, m = { "End" } })
-	Data.PhantomOrbit = { priority = "Action2", fadeIn = 0.06, fadeOut = 0.3, keyframes = kfs }
+	Data.SkyBreaker = { priority = "Action2", fadeIn = 0.06, fadeOut = 0.3, keyframes = kfs }
 end
 
-Data.ReversePull = {
-	priority = "Action2", fadeIn = 0.06, fadeOut = 0.3,
-	keyframes = {
+-- REVERSE PULL (H): yank them across the field, rise into the air and hold them
+-- up by the throat with telekinesis. Each squeeze hurts, but it never kills.
+do
+	local kfs = {
 		{ t = 0, reset = true, e = "settle" },
 		{ t = 0.12, e = "snap", p = { UT = { 0, 15, 0 }, RUA = { 95, 0, 0 }, RLA = { 0, 0, 0 }, RH = { -20, 0, 0 } } },
 		-- yank: whole body leans back into it
@@ -577,14 +600,53 @@ Data.ReversePull = {
 			RUA = { 20, 0, 10 }, RLA = { 125, 0, 0 }, RH = { -30, 0, 0 },
 			LUL = { 25, 0, -4 }, LLL = { -30, 0, 0 }, RUL = { -5, 0, 2 }, RLL = { -20, 0, 0 },
 		} },
-		{ t = 0.42, e = "linear", m = { "Vanish" }, p = VANISH },
-		{ t = 0.5, e = "snap", m = { "Appear" }, p = join(CROUCH, {
-			LT = { 0, 0, 0, 0, -0.45, 0 }, UT = { -10, 0, 0 }, H = { 0, 0, 0 },
-			RUA = { -30, 0, 20 }, RLA = { 100, 0, 0 }, LUA = { -30, 0, -20 }, LLA = { 100, 0, 0 },
+		-- rising: arm straightens out at their throat, fingers curled
+		{ t = 0.5, e = "smooth", m = { "Rise" }, p = join(FLOAT, {
+			LT = { 0, 0, 0, 0, 0, 0 }, UT = { 4, 8, 0 }, H = { -10, -6, 0 },
+			RUA = { 112, 0, 8 }, RLA = { 8, 0, 0 }, RH = { -35, 0, 0 },
+			LUA = { 5, 0, -18 }, LLA = { 25, 0, 0 },
 		}) },
-		{ t = 0.62, e = "settle", m = { "Launch" }, p = join(LUNGE_L, DOUBLE_PALM, { LT = { -8, 0, 0, 0, -0.4, 0 } }) },
-		{ t = 0.75, p = { UT = { -24, 0, 0 } } },
-		{ t = 1.3, reset = true, m = { "End" } },
+	}
+	-- five squeezes, each a little tremor and a tighter grip
+	local t = 0.9
+	for i = 1, 5 do
+		table.insert(kfs, { t = t, e = "snap", m = { "Squeeze" }, p = { RUA = { 116, 0, 6 }, RLA = { 4, 0, 0 }, RH = { -48, 0, 0 }, UT = { 2, 10, 0 }, H = { -14, -8, 0 } } })
+		table.insert(kfs, { t = t + 0.18, e = "smooth", p = { RUA = { 110, 0, 9 }, RLA = { 10, 0, 0 }, RH = { -30, 0, 0 }, UT = { 4, 8, 0 }, H = { -10, -6, 0 } } })
+		t += 0.4
+	end
+	-- t == 2.9: lets them drop, unbothered
+	table.insert(kfs, { t = t, e = "settle", m = { "Release" }, p = { RUA = { 70, 0, 20 }, RLA = { 20, 0, 0 }, RH = { 25, 0, 0 }, UT = { 0, 0, 0 }, H = { 5, 0, 0 } } })
+	table.insert(kfs, { t = t + 0.6, reset = true, m = { "End" } })
+	Data.ReversePull = { priority = "Action2", fadeIn = 0.06, fadeOut = 0.35, keyframes = kfs }
+end
+
+-- VOID CHARGE (hold B): both hands overhead feeding a growing black hole.
+Data.VoidCharge = {
+	priority = "Action3", fadeIn = 0.15, fadeOut = 0.1, looped = true,
+	keyframes = {
+		{ t = 0, p = join(STANCE, CROUCH, {
+			LT = { 0, 0, 0, 0, -0.35, 0 }, UT = { 10, 0, 0 }, H = { -30, 0, 0 },
+			RUA = { 160, 0, 22 }, RLA = { 40, 0, 0 }, RH = { 10, 0, 0 }, LUA = { 160, 0, -22 }, LLA = { 40, 0, 0 }, LH = { 10, 0, 0 },
+		}) },
+		{ t = 0.4, p = { UT = { 12, 0, 0 }, RUA = { 164, 0, 18 }, LUA = { 164, 0, -18 }, RLA = { 34, 0, 0 }, LLA = { 34, 0, 0 } } },
+		{ t = 0.8, p = { UT = { 10, 0, 0 }, RUA = { 160, 0, 22 }, LUA = { 160, 0, -22 }, RLA = { 40, 0, 0 }, LLA = { 40, 0, 0 } } },
+	},
+}
+
+-- VOID RELEASE (let go of B): hurls the black hole forward.
+Data.VoidRelease = {
+	priority = "Action4", fadeIn = 0.04, fadeOut = 0.3,
+	keyframes = {
+		{ t = 0, e = "snap", p = join(STANCE, CROUCH, {
+			LT = { 0, 0, 0, 0, -0.35, 0 }, UT = { 14, 0, 0 }, H = { -30, 0, 0 },
+			RUA = { 170, 0, 15 }, RLA = { 30, 0, 0 }, LUA = { 170, 0, -15 }, LLA = { 30, 0, 0 },
+		}) },
+		{ t = 0.14, e = "settle", m = { "Throw" }, p = join(LUNGE_L, {
+			LT = { -8, 0, 0, 0, -0.4, 0 }, UT = { -26, 0, 0 }, H = { 10, 0, 0 },
+			RUA = { 95, 0, 12 }, RLA = { 0, 0, 0 }, RH = { 50, 0, 0 }, LUA = { 95, 0, -12 }, LLA = { 0, 0, 0 }, LH = { 50, 0, 0 },
+		}) },
+		{ t = 0.35, p = { UT = { -22, 0, 0 } } },
+		{ t = 0.7, reset = true, m = { "End" } },
 	},
 }
 
@@ -1370,9 +1432,9 @@ end
 return Effects
 ]======])
 put("game.ReplicatedStorage.Kapri", "PowerAuraFX", "ModuleScript", [======[-- ReplicatedStorage.Kapri.PowerAuraFX (ModuleScript, client)
--- Draws Kapri's power aura from the "KapriPower" attribute, styled after the
--- reference: white-hot arcs that whip around him like the rings around an
--- energy core, a pink-violet glow, and drifting sparks. Low power = one or
+-- Draws Kapri's power aura from the "KapriPower" attribute: dark purple
+-- arcs that whip around him like the rings around an energy core, a dark
+-- haze on his body, a deep-purple glow, and drifting sparks. Low power = one or
 -- two faint arcs; full power = a storm of fast rings and a bright bloom.
 
 local Players = game:GetService("Players")
@@ -1384,8 +1446,10 @@ local P = Config.Power
 
 local PowerAuraFX = {}
 
-local WHITE = Color3.fromRGB(255, 255, 255)
-local PINK = Color3.fromRGB(225, 140, 255)
+-- dark purple palette: a thin violet edge on near-black purple
+local EDGE = Color3.fromRGB(150, 60, 255)
+local DEEP = Color3.fromRGB(75, 0, 150)
+local VOID = Color3.fromRGB(25, 0, 55)
 
 local folder = workspace:FindFirstChild("KapriFX_Local")
 if not folder then
@@ -1427,15 +1491,15 @@ local function makeArc(index, orbit)
 	trail.Attachment0 = a0
 	trail.Attachment1 = a1
 	trail.FaceCamera = true
-	trail.LightEmission = 1
+	trail.LightEmission = 0.15 -- low emission keeps the dark purple dark instead of washing to white
 	trail.LightInfluence = 0
 	trail.Lifetime = 0.28
 	trail.MinLength = 0
-	-- white-hot head fading into violet, like the slashes in the reference
+	-- violet head sinking into near-black purple
 	trail.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, WHITE),
-		ColorSequenceKeypoint.new(0.35, PINK),
-		ColorSequenceKeypoint.new(1, C.Primary),
+		ColorSequenceKeypoint.new(0, EDGE),
+		ColorSequenceKeypoint.new(0.3, DEEP),
+		ColorSequenceKeypoint.new(1, VOID),
 	})
 	trail.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0),
@@ -1461,10 +1525,10 @@ local function build(character)
 	att.Name = "KapriAuraCore"
 	att.Parent = root
 	aura.att = att
-	-- small white/violet star sparks drifting off him
+	-- dark violet sparks drifting off him
 	local sparks = Instance.new("ParticleEmitter")
-	sparks.Color = ColorSequence.new(WHITE, PINK)
-	sparks.LightEmission = 1
+	sparks.Color = ColorSequence.new(EDGE, DEEP)
+	sparks.LightEmission = 0.4
 	sparks.LightInfluence = 0
 	sparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 0) })
 	sparks.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) })
@@ -1475,9 +1539,30 @@ local function build(character)
 	sparks.Rate = 0
 	sparks.Parent = att
 	aura.sparks = sparks
-	-- pink-violet bloom on his body
+	-- dark purple haze clinging to his body
+	local haze = Instance.new("ParticleEmitter")
+	haze.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	haze.Color = ColorSequence.new(DEEP, VOID)
+	haze.LightEmission = 0
+	haze.LightInfluence = 0
+	haze.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.6), NumberSequenceKeypoint.new(1, 3) })
+	haze.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.3, 0.55),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	haze.Speed = NumberRange.new(0.5, 1.5)
+	haze.SpreadAngle = Vector2.new(180, 180)
+	haze.Acceleration = Vector3.new(0, 2, 0)
+	haze.Lifetime = NumberRange.new(0.6, 1)
+	haze.Rotation = NumberRange.new(0, 360)
+	haze.RotSpeed = NumberRange.new(-60, 60)
+	haze.Rate = 0
+	haze.Parent = att
+	aura.haze = haze
+	-- dim deep-purple glow on his body
 	local light = Instance.new("PointLight")
-	light.Color = PINK
+	light.Color = Color3.fromRGB(110, 20, 220)
 	light.Range = 10
 	light.Brightness = 0
 	light.Parent = att
@@ -1523,7 +1608,8 @@ RunService.RenderStepped:Connect(function(dt)
 			end
 		end
 		aura.sparks.Rate = level * P.MaxSparkRate
-		aura.light.Brightness = level * 1.4
+		aura.haze.Rate = level * 30
+		aura.light.Brightness = level * 1.2
 		aura.light.Range = 6 + level * 6
 	end
 end)
@@ -1547,7 +1633,7 @@ return PowerAuraFX
 ]======])
 put("game.ServerScriptService", "KapriServer", "Script", [======[-- ServerScriptService.KapriServer (Script)
 -- Receives ability requests, checks cooldowns, runs the ability, and
--- broadcasts effects. Child modules: Abilities, Blink, HitService, Telekinesis.
+-- broadcasts effects. Child modules: Abilities, Blink, BlackHole, HitService, Telekinesis, PowerAura.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -1693,6 +1779,65 @@ local function setBarrier(player, on)
 end
 
 ----------------------------------------------------------------------
+-- Void Charge (hold B to grow a black hole, release to throw it)
+----------------------------------------------------------------------
+local function releaseVoid(player, aim, target)
+	local state = getState(player)
+	local session = state.void
+	if not session then
+		return
+	end
+	state.void = nil
+	local cfg = Config.Abilities.VoidCharge
+	state.cooldowns.VoidCharge = os.clock() + cfg.cooldown
+	local ctx = makeContext(player, typeof(aim) == "Vector3" and aim or nil, nil)
+	if not ctx then
+		session.conn:Disconnect()
+		session.hole:destroy()
+		state.busy = false
+		return
+	end
+	ctx.target = chooseTarget(ctx, target, cfg.range)
+	if ctx.target then
+		ctx.root.CFrame = Blink.facing(ctx.root.Position, HitService.getRoot(ctx.target).Position)
+	end
+	task.spawn(function()
+		local ok, err = pcall(Abilities.Void.release, ctx, session)
+		if not ok then
+			warn("[Kapri] VoidCharge errored:", err)
+		end
+		if ctx.character.Parent then
+			setCasting(ctx, false)
+		end
+		state.busy = false
+	end)
+end
+
+local function startVoid(player)
+	local state = getState(player)
+	local ctx = makeContext(player, nil, nil)
+	if not ctx or state.busy or state.void or os.clock() < (state.cooldowns.VoidCharge or 0) or ctx.character:GetAttribute("KapriBarrier") then
+		EffectRemote:FireClient(player, "Rejected", "VoidCharge")
+		return
+	end
+	state.busy = true
+	ctx.humanoid.WalkSpeed = Config.CastWalkSpeed
+	PowerAura.gain(ctx.character, "VoidCharge")
+	local session = Abilities.Void.start(ctx)
+	state.void = session
+	local cfg = Config.Abilities.VoidCharge
+	task.delay(cfg.autoRelease, function()
+		if state.void == session then
+			EffectRemote:FireClient(player, "VoidAutoRelease") -- client lets go with its current aim
+			task.wait(1)
+			if state.void == session then
+				releaseVoid(player, nil, nil)
+			end
+		end
+	end)
+end
+
+----------------------------------------------------------------------
 -- Defense hooks (HitService asks these before applying damage)
 ----------------------------------------------------------------------
 table.insert(HitService.DefenseHandlers, function(defender, attacker)
@@ -1719,6 +1864,14 @@ AbilityRemote.OnServerEvent:Connect(function(player, abilityName, aim, target, e
 	end
 	if abilityName == "TKBarrier" then
 		setBarrier(player, extra == true)
+		return
+	end
+	if abilityName == "VoidCharge" then
+		if extra == "charge" then
+			startVoid(player)
+		elseif extra == "release" then
+			releaseVoid(player, aim, target)
+		end
 		return
 	end
 	local cfg = Config.Abilities[abilityName]
@@ -1921,6 +2074,27 @@ function Hold:moveTo(position, responsiveness)
 	end
 end
 
+-- Stops the tumble and turns the body to face `point` (e.g. held up by the throat).
+function Hold:face(point)
+	if not (self.alive and self.att.Parent) then
+		return
+	end
+	self.spin.MaxTorque = 0
+	local orient = self.root:FindFirstChild("KapriTKOrient")
+	if not orient then
+		orient = Instance.new("AlignOrientation")
+		orient.Name = "KapriTKOrient"
+		orient.Mode = Enum.OrientationAlignmentMode.OneAttachment
+		orient.Attachment0 = self.att
+		orient.MaxTorque = 1e6
+		orient.Responsiveness = 25
+		orient.Parent = self.root
+		self.orient = orient
+	end
+	local pos = self.root.Position
+	orient.CFrame = CFrame.lookAt(pos, Vector3.new(point.X, pos.Y, point.Z))
+end
+
 function Hold:position()
 	return self.root.Position
 end
@@ -1934,6 +2108,9 @@ function Hold:release(velocity, ragdoll)
 	self.att:Destroy()
 	self.align:Destroy()
 	self.spin:Destroy()
+	if self.orient then
+		self.orient:Destroy()
+	end
 	self.model:SetAttribute("KapriHeld", nil)
 	if self.model.Parent then
 		HitService.knockback(self.model, velocity or Vector3.zero, ragdoll or 0.5)
@@ -1955,7 +2132,7 @@ function Telekinesis.releaseAll(model)
 	if not root then
 		return
 	end
-	for _, name in ipairs({ "KapriTKAttachment", "KapriTKAlign", "KapriTKSpin" }) do
+	for _, name in ipairs({ "KapriTKAttachment", "KapriTKAlign", "KapriTKSpin", "KapriTKOrient" }) do
 		local obj = root:FindFirstChild(name)
 		if obj then
 			obj:Destroy()
@@ -2136,6 +2313,7 @@ local Library = require(KapriShared.AnimationLibrary)
 local HitService = require(script.Parent.HitService)
 local Telekinesis = require(script.Parent.Telekinesis)
 local Blink = require(script.Parent.Blink)
+local BlackHole = require(script.Parent.BlackHole)
 
 local DMG = Config.Damage
 
@@ -2346,6 +2524,56 @@ Abilities.PhantomExecution = function(ctx)
 		task.delay(0.1, function()
 			fx("GroundImpact", ground, 1.4)
 		end)
+	end
+	-- the black hole: rise above the crater, form it, dive down with it
+	tl:wait("Vanish")
+	Blink.vanish(ctx.character)
+	tl:wait("Appear")
+	tr = rootOf(target)
+	if not (tr and HitService.isAlive(target)) then
+		Blink.show(ctx.character)
+		tl:finish()
+		return
+	end
+	local floor = groundBelow(ctx, tr.Position)
+	local back = flat(ctx.root.Position - tr.Position)
+	local sky = floor + Vector3.new(0, 20, 0) + back * 3
+	Blink.appear(ctx.character, Blink.facing(sky, floor))
+	Blink.hover(ctx.character, sky, 0.62, 80)
+	local pin = Telekinesis.hold(target, floor + Vector3.new(0, 1.5, 0), 25) -- pinned in the crater
+	fx("TKHold", target, 1)
+	local hole = BlackHole.new(sky + Vector3.new(0, 4, 0), 0.5)
+	hole:growTo(6, 0.55)
+	fx("Aura", ctx.character, 1)
+	tl:wait("Descend")
+	-- Kapri and the hole fall together; the hole leads
+	local landing = floor + Vector3.new(0, Blink.rootHeight(ctx.character), 0) + back * 3
+	Blink.hover(ctx.character, landing, 0.35, 140)
+	local from, start = hole.position, os.clock()
+	local goal = floor + Vector3.new(0, 2, 0)
+	task.spawn(function()
+		while hole.model.Parent and os.clock() - start < 0.2 do
+			local k = (os.clock() - start) / 0.2
+			hole:setPosition(from:Lerp(goal, k * k))
+			task.wait()
+		end
+		if hole.model.Parent then
+			hole:setPosition(goal)
+		end
+	end)
+	tl:wait("Collapse")
+	task.spawn(hole.collapse, hole, 0.1)
+	fx("Crush", goal)
+	fx("Explosion", goal, 18)
+	fx("GroundImpact", floor, 2)
+	HitService.damage(ctx.character, target, DMG.BlackHoleDrop)
+	fx("TKEnd", target)
+	local away = flat(-back)
+	local launch = away * 230 + Vector3.new(0, 170, 0)
+	if pin then
+		pin:release(launch, 2.5)
+	else
+		HitService.knockback(target, launch, 2.5)
 	end
 	tl:finish()
 end
@@ -2675,16 +2903,42 @@ end
 ----------------------------------------------------------------------
 -- COMBINED
 ----------------------------------------------------------------------
--- SKYBREAKER: fling up, blink behind for a midair roundhouse, blink above, spike down.
+-- SKYBREAKER: lift them, blink around them for four strikes, fling them up,
+-- blink behind for a midair roundhouse, blink above and spike them down.
 Abilities.SkyBreaker = function(ctx)
 	local target = requireTarget(ctx)
 	if not target then
 		return false
 	end
 	local tl = Timeline.new("SkyBreaker")
-	local look = flat(ctx.root.CFrame.LookVector)
+	-- part 1: the orbit
+	tl:wait("Lift")
+	local hold = liftTarget(ctx, target, 4.5, 20)
+	local center = rootOf(target).Position + Vector3.new(0, 4.5, 0)
+	local baseDir = flat(center - ctx.root.Position)
+	local lastDir = baseDir
+	for _, a in ipairs({ 90, 180, 270, 360 }) do
+		tl:wait("Vanish")
+		Blink.vanish(ctx.character)
+		tl:wait("Appear")
+		local dir = CFrame.Angles(0, math.rad(a), 0) * baseDir
+		local spot = Blink.toGround(ctx.character, center - dir * 6.5)
+		Blink.appear(ctx.character, Blink.facing(spot, center))
+		tl:wait("Hit")
+		hit(ctx, target, DMG.OrbitHit, nil, nil, 0.8)
+		if hold then
+			hold:moveTo(center + dir * 0.8, 50)
+		end
+		lastDir = dir
+	end
+	-- part 2: the sky
+	local look = lastDir
 	tl:wait("Launch")
-	local hold = liftTarget(ctx, target, 13, 35)
+	if hold then
+		hold:moveTo(rootOf(target).Position + Vector3.new(0, 13, 0), 35)
+	else
+		hold = liftTarget(ctx, target, 13, 35)
+	end
 	fx("Shockwave", rootOf(target).Position, Vector3.new(0, 1, 0))
 	tl:wait("Vanish")
 	Blink.vanish(ctx.character)
@@ -2717,64 +2971,48 @@ Abilities.SkyBreaker = function(ctx)
 	tl:finish()
 end
 
-Abilities.PhantomOrbit = function(ctx)
-	local target = requireTarget(ctx)
-	if not target then
-		return false
-	end
-	local tl = Timeline.new("PhantomOrbit")
-	tl:wait("Lift")
-	local hold = liftTarget(ctx, target, 4.5, 20)
-	local center = rootOf(target).Position + Vector3.new(0, 4.5, 0)
-	local baseDir = flat(center - ctx.root.Position)
-	for _, a in ipairs({ 90, 180, 270, 360 }) do
-		tl:wait("Vanish")
-		Blink.vanish(ctx.character)
-		tl:wait("Appear")
-		local dir = CFrame.Angles(0, math.rad(a), 0) * baseDir
-		local spot = Blink.toGround(ctx.character, center - dir * 6.5)
-		Blink.appear(ctx.character, Blink.facing(spot, center))
-		tl:wait("Hit")
-		hit(ctx, target, DMG.OrbitHit, nil, nil, 0.8)
-		if hold then
-			hold:moveTo(center + dir * 0.8, 50)
-		end
-	end
-	tl:wait("Crush")
-	fx("Crush", rootOf(target).Position)
-	task.wait(0.16)
-	HitService.damage(ctx.character, target, DMG.OrbitCrush)
-	if hold then
-		hold:release(Vector3.new(0, -60, 0), 1.2)
-	end
-	fx("TKEnd", target)
-	tl:finish()
-end
-
+-- REVERSE PULL: yank them in from far away, rise into the air and choke them
+-- with telekinesis. Every squeeze hurts, but it always leaves them alive.
 Abilities.ReversePull = function(ctx)
 	local target = requireTarget(ctx)
 	if not target then
 		return false
 	end
+	local cfg = Config.Abilities.ReversePull
 	local tl = Timeline.new("ReversePull")
 	local look = flat(ctx.root.CFrame.LookVector)
 	tl:wait("Pull")
-	local hold = Telekinesis.hold(target, ctx.root.Position + look * 3.5 + Vector3.new(0, 0.5, 0), 55)
-	fx("TKHold", target)
-	fx("Aura", ctx.character, 0.6)
-	tl:wait("Vanish")
-	Blink.vanish(ctx.character)
-	tl:wait("Appear")
-	local tp = rootOf(target).Position
-	local spot = Blink.toGround(ctx.character, tp + look * 3.2)
-	Blink.appear(ctx.character, Blink.facing(spot, tp))
-	tl:wait("Launch")
+	local hold = Telekinesis.hold(target, ctx.root.Position + look * 4 + Vector3.new(0, 1, 0), 45)
+	fx("TKHold", target, 2.8)
+	fx("Aura", ctx.character, 2.8)
+	tl:wait("Rise")
+	local sky = ctx.root.Position + Vector3.new(0, cfg.chokeHeight, 0)
+	Blink.hover(ctx.character, sky, 2.45, 10)
+	local throat = sky + look * 3.8 + Vector3.new(0, -0.4, 0)
 	if hold then
-		hold:release(-look * 150 + Vector3.new(0, 35, 0), 1.5)
+		hold:moveTo(throat, 12)
+		hold:face(sky)
+	end
+	local hum = HitService.getHumanoid(target)
+	for _ = 1, 5 do
+		tl:wait("Squeeze")
+		if hold then
+			hold:face(ctx.root.Position)
+		end
+		if hum and hum.Health > cfg.minHealth then
+			local amount = math.min(DMG.ChokeTick, hum.Health - cfg.minHealth)
+			HitService.damage(ctx.character, target, amount)
+		end
+		local tr = rootOf(target)
+		if tr then
+			fx("Impact", tr.Position + Vector3.new(0, 1.4, 0), 0.35)
+		end
+	end
+	tl:wait("Release")
+	if hold then
+		hold:release(Vector3.new(0, -25, 0), 1.2)
 	end
 	fx("TKEnd", target)
-	hit(ctx, target, DMG.ReverseLaunch, nil, nil, 1.4)
-	fx("Shockwave", spot - look * 2, -look)
 	tl:finish()
 end
 
@@ -2840,6 +3078,115 @@ Abilities.Singularity = function(ctx)
 		fx("TKEnd", model)
 		HitService.damage(ctx.character, model, DMG.SingularityBoom)
 	end
+	tl:finish()
+end
+
+----------------------------------------------------------------------
+-- VOID CHARGE (hold B): grow a black hole overhead, let go to send it.
+-- Not in the normal ability table: KapriServer drives start/release.
+----------------------------------------------------------------------
+local RunService = game:GetService("RunService")
+Abilities.Void = {}
+
+local function overhead(root, size)
+	return root.Position + Vector3.new(0, 3.4 + size / 2, 0)
+end
+
+function Abilities.Void.start(ctx)
+	local cfg = Config.Abilities.VoidCharge
+	local hole = BlackHole.new(overhead(ctx.root, cfg.minSize), cfg.minSize)
+	hole:growTo(cfg.maxSize, cfg.maxCharge)
+	local session = { hole = hole, start = os.clock() }
+	fx("Aura", ctx.character, cfg.autoRelease)
+	session.conn = RunService.Heartbeat:Connect(function()
+		if not (ctx.root.Parent and ctx.humanoid.Health > 0) then
+			session.conn:Disconnect()
+			hole:destroy()
+			return
+		end
+		hole:setPosition(overhead(ctx.root, hole.size))
+	end)
+	return session
+end
+
+local function detonate(ctx, hole, charge)
+	local pos = hole.position
+	local radius = 7 + hole.size * 1.6
+	task.spawn(hole.collapse, hole, 0.12)
+	fx("Crush", pos)
+	fx("Explosion", pos, radius)
+	local damage = DMG.VoidOrbMin + (DMG.VoidOrbMax - DMG.VoidOrbMin) * charge
+	for _, model in ipairs(HitService.queryRadius(pos, radius, { ctx.character })) do
+		local tr = rootOf(model)
+		if tr then
+			local away = flat(tr.Position - pos)
+			HitService.damage(ctx.character, model, damage)
+			-- server-owned throw so the flight isn't cut short
+			local h = Telekinesis.hold(model, tr.Position, 200)
+			local v = away * (140 + 140 * charge) + Vector3.new(0, 70 + 90 * charge, 0)
+			if h then
+				h:release(v, 2)
+			else
+				HitService.knockback(model, v, 2)
+			end
+		end
+	end
+end
+
+-- Returns once the hole is thrown; it keeps flying on its own.
+function Abilities.Void.release(ctx, session)
+	local cfg = Config.Abilities.VoidCharge
+	session.conn:Disconnect()
+	local hole = session.hole
+	if not hole.model.Parent then
+		return
+	end
+	hole.growToken = nil -- stop growing where it is
+	local charge = math.clamp((os.clock() - session.start) / cfg.maxCharge, 0, 1)
+	local tl = Timeline.new(cfg.releaseAnim)
+	tl:wait("Throw")
+	if not hole.model.Parent then
+		return
+	end
+	local target = ctx.target
+	local function aimPoint()
+		local tr = target and HitService.isAlive(target) and rootOf(target)
+		if tr then
+			return tr.Position
+		end
+		return nil
+	end
+	local p = aimPoint() or ctx.aim or (hole.position + ctx.root.CFrame.LookVector * 50)
+	local dir = (p - hole.position)
+	dir = dir.Magnitude > 0.1 and dir.Unit or ctx.root.CFrame.LookVector
+	fx("Shockwave", hole.position, dir)
+	task.spawn(function()
+		local travelled = 0
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { ctx.character, hole.model }
+		while hole.model.Parent do
+			local dt = RunService.Heartbeat:Wait()
+			local tp = aimPoint()
+			if tp then
+				-- homes in on the target
+				local want = tp - hole.position
+				if want.Magnitude > 0.1 then
+					dir = dir:Lerp(want.Unit, math.min(1, dt * 8)).Unit
+				end
+			end
+			local step = dir * cfg.speed * dt
+			local wall = workspace:Raycast(hole.position, step + dir * hole.size / 2, params)
+			hole:setPosition(hole.position + step)
+			travelled += step.Magnitude
+			local touching = #HitService.queryRadius(hole.position, hole.size / 2 + 2.5, { ctx.character }) > 0
+			local hitWall = wall and not wall.Instance:FindFirstAncestorOfClass("Model")
+			if touching or hitWall or travelled > cfg.maxTravel then
+				detonate(ctx, hole, charge)
+				return
+			end
+		end
+	end)
 	tl:finish()
 end
 
@@ -2911,26 +3258,187 @@ end
 
 return PowerAura
 ]======])
+put("game.ServerScriptService.KapriServer", "BlackHole", "ModuleScript", [======[-- ServerScriptService.KapriServer.BlackHole (ModuleScript)
+-- A black hole Kapri can hold, grow, move and collapse. Built on the server so
+-- every player sees the same one: a pitch-black core, a violet event-horizon
+-- shell, two spinning accretion rings and purple matter being sucked inward.
+
+local RunService = game:GetService("RunService")
+
+local BlackHole = {}
+BlackHole.__index = BlackHole
+
+local VIOLET = Color3.fromRGB(150, 60, 255)
+local DEEP = Color3.fromRGB(70, 0, 140)
+local WHITE = Color3.fromRGB(235, 220, 255)
+
+local folder = workspace:FindFirstChild("KapriBlackHoles")
+if not folder then
+	folder = Instance.new("Folder")
+	folder.Name = "KapriBlackHoles"
+	folder.Parent = workspace
+end
+
+local function part(props)
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	for k, v in pairs(props) do
+		p[k] = v
+	end
+	return p
+end
+
+-- size = diameter of the black core in studs
+function BlackHole.new(position, size)
+	local self = setmetatable({}, BlackHole)
+	self.size = size or 1
+	self.position = position
+	self.spin = 0
+	local model = Instance.new("Model")
+	model.Name = "KapriBlackHole"
+	self.model = model
+	self.core = part({ Name = "Core", Shape = Enum.PartType.Ball, Color = Color3.new(0, 0, 0), Material = Enum.Material.SmoothPlastic, Reflectance = 0 })
+	self.horizon = part({ Name = "Horizon", Shape = Enum.PartType.Ball, Color = VIOLET, Material = Enum.Material.ForceField, Transparency = 0 })
+	self.haze = part({ Name = "Haze", Shape = Enum.PartType.Ball, Color = DEEP, Material = Enum.Material.Neon, Transparency = 0.82 })
+	self.ringA = part({ Name = "RingA", Shape = Enum.PartType.Cylinder, Color = VIOLET, Material = Enum.Material.Neon, Transparency = 0.25 })
+	self.ringB = part({ Name = "RingB", Shape = Enum.PartType.Cylinder, Color = WHITE, Material = Enum.Material.Neon, Transparency = 0.45 })
+	for _, p in ipairs({ self.haze, self.ringA, self.ringB, self.horizon, self.core }) do
+		p.Parent = model
+	end
+	-- matter spiralling in
+	local pull = Instance.new("ParticleEmitter")
+	pull.Shape = Enum.ParticleEmitterShape.Sphere
+	pull.ShapeInOut = Enum.ParticleEmitterShapeInOut.Inward
+	pull.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+	pull.Color = ColorSequence.new(VIOLET, DEEP)
+	pull.LightEmission = 0.6
+	pull.LightInfluence = 0
+	pull.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) })
+	pull.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.1), NumberSequenceKeypoint.new(1, 1) })
+	pull.Speed = NumberRange.new(6, 10)
+	pull.Lifetime = NumberRange.new(0.35, 0.5)
+	pull.RotSpeed = NumberRange.new(-200, 200)
+	pull.Rate = 60
+	pull.Parent = self.haze -- emits from the haze sphere's surface, inward
+	self.pull = pull
+	local light = Instance.new("PointLight")
+	light.Color = VIOLET
+	light.Brightness = 2
+	light.Parent = self.core
+	self.light = light
+	model.Parent = folder
+	self:_layout()
+	self.conn = RunService.Heartbeat:Connect(function(dt)
+		self.spin += dt * 4
+		self:_layout()
+	end)
+	return self
+end
+
+function BlackHole:_layout()
+	local s = self.size
+	local cf = CFrame.new(self.position)
+	self.core.Size = Vector3.one * s
+	self.core.CFrame = cf
+	self.horizon.Size = Vector3.one * s * 1.25
+	self.horizon.CFrame = cf
+	self.haze.Size = Vector3.one * s * 1.9
+	self.haze.CFrame = cf
+	-- cylinders lie along X, so a 90deg roll makes them flat discs
+	self.ringA.Size = Vector3.new(0.08 * s, s * 2.4, s * 2.4)
+	self.ringA.CFrame = cf * CFrame.Angles(math.rad(70), self.spin, 0) * CFrame.Angles(0, 0, math.rad(90))
+	self.ringB.Size = Vector3.new(0.05 * s, s * 1.8, s * 1.8)
+	self.ringB.CFrame = cf * CFrame.Angles(math.rad(-50), -self.spin * 1.4, math.rad(30)) * CFrame.Angles(0, 0, math.rad(90))
+	self.light.Range = 6 + s * 3
+	self.pull.Speed = NumberRange.new(s * 1.8, s * 2.4)
+	self.pull.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25 + s * 0.1), NumberSequenceKeypoint.new(1, 0) })
+end
+
+function BlackHole:setPosition(position)
+	self.position = position
+	self:_layout()
+end
+
+function BlackHole:setSize(size)
+	self.size = size
+	self:_layout()
+end
+
+-- Grow (or shrink) smoothly over t seconds. Non-blocking.
+function BlackHole:growTo(size, t)
+	local from, start = self.size, os.clock()
+	local token = {}
+	self.growToken = token
+	task.spawn(function()
+		while self.growToken == token and self.model.Parent do
+			local k = math.clamp((os.clock() - start) / t, 0, 1)
+			self.size = from + (size - from) * (1 - (1 - k) ^ 2)
+			if k >= 1 then
+				break
+			end
+			task.wait()
+		end
+	end)
+end
+
+-- Implodes into nothing. Returns after `t` seconds; the caller fires the blast.
+function BlackHole:collapse(t)
+	t = t or 0.15
+	self.growToken = nil
+	local from, start = self.size, os.clock()
+	while os.clock() - start < t do
+		self.size = from * (1 - (os.clock() - start) / t) + 0.05
+		task.wait()
+	end
+	self:destroy()
+end
+
+function BlackHole:destroy()
+	if self.conn then
+		self.conn:Disconnect()
+		self.conn = nil
+	end
+	self.pull.Enabled = false
+	self.model:Destroy()
+end
+
+return BlackHole
+]======])
 put("game.ServerScriptService", "KapriTrainingDummies", "Script", [======[-- ServerScriptService.KapriTrainingDummies (Script)
 -- Test targets for Kapri. Three still dummies plus one "Sparring Dummy"
--- that walks up and punches, so you can test Barrier (B).
+-- that walks up and punches, so you can test Barrier (V).
+-- The HUD's "Reset Dummies" button (or P) respawns them all in front of you.
 -- Delete this script when you have real enemies.
 
 local Players = game:GetService("Players")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local HitService = require(ServerScriptService:WaitForChild("KapriServer"):WaitForChild("HitService"))
-local EffectRemote = game:GetService("ReplicatedStorage"):WaitForChild("Kapri"):WaitForChild("Remotes"):WaitForChild("Effect")
+local Remotes = game:GetService("ReplicatedStorage"):WaitForChild("Kapri"):WaitForChild("Remotes")
+local EffectRemote = Remotes:WaitForChild("Effect")
+local ResetRemote = Remotes:FindFirstChild("ResetDummies")
+if not ResetRemote then
+	ResetRemote = Instance.new("RemoteEvent")
+	ResetRemote.Name = "ResetDummies"
+	ResetRemote.Parent = Remotes
+end
 
 local folder = workspace:FindFirstChild("KapriEnemies") or Instance.new("Folder")
 folder.Name = "KapriEnemies"
 folder.Parent = workspace
 
+-- offset = where the dummy stands relative to the player on a reset (studs; -Z is in front)
 local SPOTS = {
-	{ name = "Dummy A", pos = Vector3.new(-12, 5, -30), color = Color3.fromRGB(120, 120, 130) },
-	{ name = "Dummy B", pos = Vector3.new(0, 5, -36), color = Color3.fromRGB(120, 120, 130) },
-	{ name = "Dummy C", pos = Vector3.new(12, 5, -30), color = Color3.fromRGB(120, 120, 130) },
-	{ name = "Sparring Dummy", pos = Vector3.new(0, 5, -18), color = Color3.fromRGB(170, 60, 60), sparring = true },
+	{ name = "Dummy A", pos = Vector3.new(-12, 5, -30), offset = Vector3.new(-10, 0, -16), color = Color3.fromRGB(120, 120, 130) },
+	{ name = "Dummy B", pos = Vector3.new(0, 5, -36), offset = Vector3.new(0, 0, -22), color = Color3.fromRGB(120, 120, 130) },
+	{ name = "Dummy C", pos = Vector3.new(12, 5, -30), offset = Vector3.new(10, 0, -16), color = Color3.fromRGB(120, 120, 130) },
+	{ name = "Sparring Dummy", pos = Vector3.new(0, 5, -18), offset = Vector3.new(0, 0, -10), color = Color3.fromRGB(170, 60, 60), sparring = true },
 }
 
 local function makeDummy(spot)
@@ -2950,7 +3458,7 @@ local function makeDummy(spot)
 	hum.MaxHealth = 400
 	hum.Health = 400
 	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.Subject
-	model:PivotTo(CFrame.lookAt(spot.pos, Vector3.new(0, spot.pos.Y, 0)))
+	model:PivotTo(CFrame.lookAt(spot.pos, Vector3.new(spot.facing.X, spot.pos.Y, spot.facing.Z)))
 	model.Parent = folder
 	return model
 end
@@ -2997,25 +3505,56 @@ local function sparringBrain(model)
 	end
 end
 
-local function spawnLoop(spot)
-	while true do
-		local model = makeDummy(spot)
-		if not model then
-			return
-		end
-		local hum = model:FindFirstChildOfClass("Humanoid")
-		if spot.sparring then
-			task.spawn(sparringBrain, model)
-		end
-		hum.Died:Wait()
-		task.wait(3)
-		model:Destroy()
+local current = {} -- spot -> its live dummy
+
+local function spawn(spot)
+	local old = current[spot]
+	current[spot] = nil
+	if old then
+		old:Destroy()
 	end
+	local model = makeDummy(spot)
+	if not model then
+		return
+	end
+	current[spot] = model
+	if spot.sparring then
+		task.spawn(sparringBrain, model)
+	end
+	model:FindFirstChildOfClass("Humanoid").Died:Connect(function()
+		task.wait(3)
+		if current[spot] == model then -- not already replaced by a reset
+			spawn(spot)
+		end
+	end)
 end
 
 for _, spot in ipairs(SPOTS) do
-	task.spawn(spawnLoop, spot)
+	spot.facing = Vector3.zero
+	task.spawn(spawn, spot)
 end
+
+-- Reset: every dummy comes back, full health, lined up in front of the player
+ResetRemote.OnServerEvent:Connect(function(player)
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return
+	end
+	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+	look = look.Magnitude > 1e-3 and look.Unit or Vector3.new(0, 0, -1)
+	local basis = CFrame.lookAt(root.Position, root.Position + look)
+	-- stand them on the ground under the player
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { player.Character, folder }
+	for _, spot in ipairs(SPOTS) do
+		local p = basis:PointToWorldSpace(spot.offset)
+		local ground = workspace:Raycast(p + Vector3.new(0, 30, 0), Vector3.new(0, -200, 0), params)
+		spot.pos = (ground and ground.Position or Vector3.new(p.X, root.Position.Y - 3, p.Z)) + Vector3.new(0, 3.5, 0)
+		spot.facing = root.Position
+		task.spawn(spawn, spot)
+	end
+end)
 ]======])
 put("game.StarterPlayer.StarterPlayerScripts", "KapriClient", "LocalScript", [======[-- StarterPlayer.StarterPlayerScripts.KapriClient (LocalScript)
 -- Input -> animation (instantly, for responsiveness) -> request to server.
@@ -3040,6 +3579,7 @@ local controller, character, humanoid
 local busyUntil = 0
 local cooldowns = {}
 local barrierOn = false
+local voidOn = false -- holding B
 
 ----------------------------------------------------------------------
 -- Character
@@ -3048,7 +3588,7 @@ local function onCharacter(char)
 	character = char
 	humanoid = char:WaitForChild("Humanoid")
 	controller = AnimationController.new(char)
-	busyUntil, barrierOn = 0, false
+	busyUntil, barrierOn, voidOn = 0, false, false
 end
 if player.Character then
 	task.spawn(onCharacter, player.Character)
@@ -3089,7 +3629,7 @@ end
 -- Casting
 ----------------------------------------------------------------------
 local function cast(abilityName)
-	if not (controller and humanoid and humanoid.Health > 0) or barrierOn then
+	if not (controller and humanoid and humanoid.Health > 0) or barrierOn or voidOn then
 		return
 	end
 	if abilityName == "TeleportDash" and humanoid.FloorMaterial == Enum.Material.Air then
@@ -3128,6 +3668,32 @@ local function setBarrier(on)
 	end
 end
 
+-- Hold B: a black hole grows over Kapri's head. Let go: it flies at the target.
+local function setVoid(on)
+	if not (controller and humanoid and humanoid.Health > 0) then
+		return
+	end
+	local cfg = Config.Abilities.VoidCharge
+	if on then
+		local now = os.clock()
+		if voidOn or barrierOn or now < busyUntil or now < (cooldowns.VoidCharge or 0) then
+			return
+		end
+		voidOn = true
+		controller:Play(cfg.anim)
+		AbilityRemote:FireServer("VoidCharge", nil, nil, "charge")
+	elseif voidOn then
+		voidOn = false
+		controller:Stop(cfg.anim)
+		controller:Play(cfg.releaseAnim)
+		local def = Library.Get(cfg.releaseAnim)
+		cooldowns.VoidCharge = os.clock() + cfg.cooldown
+		busyUntil = os.clock() + (def and def.length or 0.7)
+		local aim, target = aimInfo()
+		AbilityRemote:FireServer("VoidCharge", aim, target, "release")
+	end
+end
+
 ----------------------------------------------------------------------
 -- Server -> client
 ----------------------------------------------------------------------
@@ -3147,10 +3713,14 @@ EffectRemote.OnClientEvent:Connect(function(kind, ...)
 		end
 		if abilityName == "TKBarrier" then
 			barrierOn = false
+		elseif abilityName == "VoidCharge" then
+			voidOn = false
 		else
 			cooldowns[abilityName] = os.clock() + 0.3
 			busyUntil = 0
 		end
+	elseif kind == "VoidAutoRelease" then
+		setVoid(false)
 	else
 		local fn = Effects[kind]
 		if fn then
@@ -3170,15 +3740,19 @@ for name, cfg in pairs(Config.Abilities) do
 end
 
 local function onPressed(b)
-	if b.hold then
+	if b.name == "TKBarrier" then
 		setBarrier(true)
+	elseif b.name == "VoidCharge" then
+		setVoid(true)
 	else
 		cast(b.name)
 	end
 end
 local function onReleased(b)
-	if b.hold then
+	if b.name == "TKBarrier" then
 		setBarrier(false)
+	elseif b.name == "VoidCharge" then
+		setVoid(false)
 	end
 end
 
@@ -3226,8 +3800,8 @@ end
 ----------------------------------------------------------------------
 local ORDER = {
 	{ "Teleport", { "TeleportDash", "BehindTeleport", "TeleportStrike", "PhantomExecution", "VoidRend" } },
-	{ "Telekinesis", { "TKGrab", "TKSlam", "TKThrow", "ObjectBarrage", "ForcePush", "ForceCrush", "FloatingCombo", "TKBarrier" } },
-	{ "Combined", { "SkyBreaker", "PhantomOrbit", "ReversePull", "Singularity" } },
+	{ "Telekinesis", { "TKGrab", "TKSlam", "TKThrow", "ObjectBarrage", "ForcePush", "ForceCrush", "FloatingCombo", "TKBarrier", "VoidCharge" } },
+	{ "Combined", { "SkyBreaker", "ReversePull", "Singularity" } },
 }
 local function keyText(key)
 	local names = { One = "1", Two = "2", Three = "3", Four = "4", Five = "5", Six = "6" }
@@ -3279,6 +3853,32 @@ for _, group in ipairs(ORDER) do
 	end
 end
 addLabel("Aim with the mouse cursor", Color3.fromRGB(170, 160, 200))
+
+-- Reset button (or press P): brings every test dummy back in front of you, full health.
+local resetButton = Instance.new("TextButton")
+resetButton.Name = "ResetDummies"
+resetButton.Size = UDim2.new(1, 0, 0, 26)
+resetButton.BackgroundColor3 = Color3.fromRGB(90, 30, 170)
+resetButton.TextColor3 = Color3.new(1, 1, 1)
+resetButton.Font = Enum.Font.GothamBold
+resetButton.TextSize = 13
+resetButton.Text = "Reset Dummies [P]"
+order += 1
+resetButton.LayoutOrder = order
+Instance.new("UICorner").Parent = resetButton
+resetButton.Parent = frame
+local function resetDummies()
+	local remote = Remotes:FindFirstChild("ResetDummies")
+	if remote then
+		remote:FireServer()
+	end
+end
+resetButton.Activated:Connect(resetDummies)
+UserInputService.InputBegan:Connect(function(input, processed)
+	if not processed and input.KeyCode == Enum.KeyCode.P then
+		resetDummies()
+	end
+end)
 gui.Parent = player:WaitForChild("PlayerGui")
 
 task.spawn(function()

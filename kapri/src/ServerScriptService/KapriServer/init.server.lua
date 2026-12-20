@@ -1,6 +1,6 @@
 -- ServerScriptService.KapriServer (Script)
 -- Receives ability requests, checks cooldowns, runs the ability, and
--- broadcasts effects. Child modules: Abilities, Blink, HitService, Telekinesis.
+-- broadcasts effects. Child modules: Abilities, Blink, BlackHole, HitService, Telekinesis, PowerAura.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -146,6 +146,65 @@ local function setBarrier(player, on)
 end
 
 ----------------------------------------------------------------------
+-- Void Charge (hold B to grow a black hole, release to throw it)
+----------------------------------------------------------------------
+local function releaseVoid(player, aim, target)
+	local state = getState(player)
+	local session = state.void
+	if not session then
+		return
+	end
+	state.void = nil
+	local cfg = Config.Abilities.VoidCharge
+	state.cooldowns.VoidCharge = os.clock() + cfg.cooldown
+	local ctx = makeContext(player, typeof(aim) == "Vector3" and aim or nil, nil)
+	if not ctx then
+		session.conn:Disconnect()
+		session.hole:destroy()
+		state.busy = false
+		return
+	end
+	ctx.target = chooseTarget(ctx, target, cfg.range)
+	if ctx.target then
+		ctx.root.CFrame = Blink.facing(ctx.root.Position, HitService.getRoot(ctx.target).Position)
+	end
+	task.spawn(function()
+		local ok, err = pcall(Abilities.Void.release, ctx, session)
+		if not ok then
+			warn("[Kapri] VoidCharge errored:", err)
+		end
+		if ctx.character.Parent then
+			setCasting(ctx, false)
+		end
+		state.busy = false
+	end)
+end
+
+local function startVoid(player)
+	local state = getState(player)
+	local ctx = makeContext(player, nil, nil)
+	if not ctx or state.busy or state.void or os.clock() < (state.cooldowns.VoidCharge or 0) or ctx.character:GetAttribute("KapriBarrier") then
+		EffectRemote:FireClient(player, "Rejected", "VoidCharge")
+		return
+	end
+	state.busy = true
+	ctx.humanoid.WalkSpeed = Config.CastWalkSpeed
+	PowerAura.gain(ctx.character, "VoidCharge")
+	local session = Abilities.Void.start(ctx)
+	state.void = session
+	local cfg = Config.Abilities.VoidCharge
+	task.delay(cfg.autoRelease, function()
+		if state.void == session then
+			EffectRemote:FireClient(player, "VoidAutoRelease") -- client lets go with its current aim
+			task.wait(1)
+			if state.void == session then
+				releaseVoid(player, nil, nil)
+			end
+		end
+	end)
+end
+
+----------------------------------------------------------------------
 -- Defense hooks (HitService asks these before applying damage)
 ----------------------------------------------------------------------
 table.insert(HitService.DefenseHandlers, function(defender, attacker)
@@ -172,6 +231,14 @@ AbilityRemote.OnServerEvent:Connect(function(player, abilityName, aim, target, e
 	end
 	if abilityName == "TKBarrier" then
 		setBarrier(player, extra == true)
+		return
+	end
+	if abilityName == "VoidCharge" then
+		if extra == "charge" then
+			startVoid(player)
+		elseif extra == "release" then
+			releaseVoid(player, aim, target)
+		end
 		return
 	end
 	local cfg = Config.Abilities[abilityName]

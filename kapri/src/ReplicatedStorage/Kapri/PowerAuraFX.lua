@@ -1,7 +1,7 @@
 -- ReplicatedStorage.Kapri.PowerAuraFX (ModuleScript, client)
--- Draws Kapri's power aura from the "KapriPower" attribute, styled after the
--- reference: white-hot arcs that whip around him like the rings around an
--- energy core, a pink-violet glow, and drifting sparks. Low power = one or
+-- Draws Kapri's power aura from the "KapriPower" attribute: dark purple
+-- arcs that whip around him like the rings around an energy core, a dark
+-- haze on his body, a deep-purple glow, and drifting sparks. Low power = one or
 -- two faint arcs; full power = a storm of fast rings and a bright bloom.
 
 local Players = game:GetService("Players")
@@ -13,8 +13,10 @@ local P = Config.Power
 
 local PowerAuraFX = {}
 
-local WHITE = Color3.fromRGB(255, 255, 255)
-local PINK = Color3.fromRGB(225, 140, 255)
+-- dark purple palette: a thin violet edge on near-black purple
+local EDGE = Color3.fromRGB(150, 60, 255)
+local DEEP = Color3.fromRGB(75, 0, 150)
+local VOID = Color3.fromRGB(25, 0, 55)
 
 local folder = workspace:FindFirstChild("KapriFX_Local")
 if not folder then
@@ -56,15 +58,15 @@ local function makeArc(index, orbit)
 	trail.Attachment0 = a0
 	trail.Attachment1 = a1
 	trail.FaceCamera = true
-	trail.LightEmission = 1
+	trail.LightEmission = 0.15 -- low emission keeps the dark purple dark instead of washing to white
 	trail.LightInfluence = 0
 	trail.Lifetime = 0.28
 	trail.MinLength = 0
-	-- white-hot head fading into violet, like the slashes in the reference
+	-- violet head sinking into near-black purple
 	trail.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, WHITE),
-		ColorSequenceKeypoint.new(0.35, PINK),
-		ColorSequenceKeypoint.new(1, C.Primary),
+		ColorSequenceKeypoint.new(0, EDGE),
+		ColorSequenceKeypoint.new(0.3, DEEP),
+		ColorSequenceKeypoint.new(1, VOID),
 	})
 	trail.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0),
@@ -90,10 +92,10 @@ local function build(character)
 	att.Name = "KapriAuraCore"
 	att.Parent = root
 	aura.att = att
-	-- small white/violet star sparks drifting off him
+	-- dark violet sparks drifting off him
 	local sparks = Instance.new("ParticleEmitter")
-	sparks.Color = ColorSequence.new(WHITE, PINK)
-	sparks.LightEmission = 1
+	sparks.Color = ColorSequence.new(EDGE, DEEP)
+	sparks.LightEmission = 0.4
 	sparks.LightInfluence = 0
 	sparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 0) })
 	sparks.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) })
@@ -104,9 +106,30 @@ local function build(character)
 	sparks.Rate = 0
 	sparks.Parent = att
 	aura.sparks = sparks
-	-- pink-violet bloom on his body
+	-- dark purple haze clinging to his body
+	local haze = Instance.new("ParticleEmitter")
+	haze.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	haze.Color = ColorSequence.new(DEEP, VOID)
+	haze.LightEmission = 0
+	haze.LightInfluence = 0
+	haze.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.6), NumberSequenceKeypoint.new(1, 3) })
+	haze.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.3, 0.55),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	haze.Speed = NumberRange.new(0.5, 1.5)
+	haze.SpreadAngle = Vector2.new(180, 180)
+	haze.Acceleration = Vector3.new(0, 2, 0)
+	haze.Lifetime = NumberRange.new(0.6, 1)
+	haze.Rotation = NumberRange.new(0, 360)
+	haze.RotSpeed = NumberRange.new(-60, 60)
+	haze.Rate = 0
+	haze.Parent = att
+	aura.haze = haze
+	-- dim deep-purple glow on his body
 	local light = Instance.new("PointLight")
-	light.Color = PINK
+	light.Color = Color3.fromRGB(110, 20, 220)
 	light.Range = 10
 	light.Brightness = 0
 	light.Parent = att
@@ -152,7 +175,8 @@ RunService.RenderStepped:Connect(function(dt)
 			end
 		end
 		aura.sparks.Rate = level * P.MaxSparkRate
-		aura.light.Brightness = level * 1.4
+		aura.haze.Rate = level * 30
+		aura.light.Brightness = level * 1.2
 		aura.light.Range = 6 + level * 6
 	end
 end)
