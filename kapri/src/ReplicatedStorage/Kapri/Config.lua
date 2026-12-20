@@ -16,8 +16,7 @@ Config.AnimationIds = {
 	AirTeleport        = "", -- PLACEHOLDER
 	BehindTeleport     = "", -- PLACEHOLDER
 	TeleportStrike     = "", -- PLACEHOLDER
-	CounterStance      = "", -- PLACEHOLDER
-	CounterStrike      = "", -- PLACEHOLDER
+	VoidRend           = "", -- PLACEHOLDER
 	RapidTeleportCombo = "", -- PLACEHOLDER
 	TeleportExecution  = "", -- PLACEHOLDER
 	TKGrab             = "", -- PLACEHOLDER
@@ -40,11 +39,11 @@ Config.AnimationIds = {
 ----------------------------------------------------------------------
 Config.Abilities = {
 	-- Teleportation
-	TeleportDash       = { key = Enum.KeyCode.Q,     anim = "TeleportDash",       cooldown = 1.2, range = 0, minDistance = 45, maxDistance = 85 },
-	AirTeleport        = { key = nil,                anim = "AirTeleport",        cooldown = 1.2, range = 16 }, -- Q while airborne
+	TeleportDash       = { key = Enum.KeyCode.Q,     anim = "TeleportDash",       cooldown = 0.12, range = 0, minDistance = 45, maxDistance = 85, lockTime = 0.12 }, -- spammable
+	AirTeleport        = { key = nil,                anim = "AirTeleport",        cooldown = 0.12, range = 16, lockTime = 0.12 }, -- Q while airborne
 	BehindTeleport     = { key = Enum.KeyCode.E,     anim = "BehindTeleport",     cooldown = 3,   range = 40 },
 	TeleportStrike     = { key = Enum.KeyCode.R,     anim = "TeleportStrike",     cooldown = 3,   range = 40 },
-	TeleportCounter    = { key = Enum.KeyCode.F,     anim = "CounterStance",      cooldown = 4,   range = 0  },
+	VoidRend           = { key = Enum.KeyCode.F,     anim = "VoidRend",           cooldown = 15,  range = 45, launchHeight = 24 }, -- finisher
 	RapidTeleportCombo = { key = Enum.KeyCode.T,     anim = "RapidTeleportCombo", cooldown = 8,   range = 30 },
 	TeleportExecution  = { key = Enum.KeyCode.X,     anim = "TeleportExecution",  cooldown = 12,  range = 40 },
 	-- Telekinesis
@@ -70,7 +69,8 @@ Config.Abilities = {
 Config.Damage = {
 	BehindStrike   = 14,
 	TeleportStrike = 16,
-	CounterStrike  = 18,
+	VoidPunch      = 25,
+	VoidDestroy    = math.huge, -- the final crush destroys the body outright
 	RapidHit       = 5,
 	RapidFinal     = 14,
 	Execution      = 40,

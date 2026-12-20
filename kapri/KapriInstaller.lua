@@ -34,8 +34,7 @@ Config.AnimationIds = {
 	AirTeleport        = "", -- PLACEHOLDER
 	BehindTeleport     = "", -- PLACEHOLDER
 	TeleportStrike     = "", -- PLACEHOLDER
-	CounterStance      = "", -- PLACEHOLDER
-	CounterStrike      = "", -- PLACEHOLDER
+	VoidRend           = "", -- PLACEHOLDER
 	RapidTeleportCombo = "", -- PLACEHOLDER
 	TeleportExecution  = "", -- PLACEHOLDER
 	TKGrab             = "", -- PLACEHOLDER
@@ -58,11 +57,11 @@ Config.AnimationIds = {
 ----------------------------------------------------------------------
 Config.Abilities = {
 	-- Teleportation
-	TeleportDash       = { key = Enum.KeyCode.Q,     anim = "TeleportDash",       cooldown = 1.2, range = 0, minDistance = 45, maxDistance = 85 },
-	AirTeleport        = { key = nil,                anim = "AirTeleport",        cooldown = 1.2, range = 16 }, -- Q while airborne
+	TeleportDash       = { key = Enum.KeyCode.Q,     anim = "TeleportDash",       cooldown = 0.12, range = 0, minDistance = 45, maxDistance = 85, lockTime = 0.12 }, -- spammable
+	AirTeleport        = { key = nil,                anim = "AirTeleport",        cooldown = 0.12, range = 16, lockTime = 0.12 }, -- Q while airborne
 	BehindTeleport     = { key = Enum.KeyCode.E,     anim = "BehindTeleport",     cooldown = 3,   range = 40 },
 	TeleportStrike     = { key = Enum.KeyCode.R,     anim = "TeleportStrike",     cooldown = 3,   range = 40 },
-	TeleportCounter    = { key = Enum.KeyCode.F,     anim = "CounterStance",      cooldown = 4,   range = 0  },
+	VoidRend           = { key = Enum.KeyCode.F,     anim = "VoidRend",           cooldown = 15,  range = 45, launchHeight = 24 }, -- finisher
 	RapidTeleportCombo = { key = Enum.KeyCode.T,     anim = "RapidTeleportCombo", cooldown = 8,   range = 30 },
 	TeleportExecution  = { key = Enum.KeyCode.X,     anim = "TeleportExecution",  cooldown = 12,  range = 40 },
 	-- Telekinesis
@@ -88,7 +87,8 @@ Config.Abilities = {
 Config.Damage = {
 	BehindStrike   = 14,
 	TeleportStrike = 16,
-	CounterStrike  = 18,
+	VoidPunch      = 25,
+	VoidDestroy    = math.huge, -- the final crush destroys the body outright
 	RapidHit       = 5,
 	RapidFinal     = 14,
 	Execution      = 40,
@@ -197,30 +197,25 @@ local TK_HOLD = { UT = { 6, 15, 0 }, H = { 8, -10, 0 }, RUA = { 108, 0, 14 }, RL
 -- TELEPORTATION
 ----------------------------------------------------------------------
 Data.TeleportDash = {
-	priority = "Action", fadeIn = 0.05, fadeOut = 0.2,
+	-- short and snappy so it can be spammed; the blink lands at 0.08s
+	priority = "Action", fadeIn = 0.03, fadeOut = 0.18,
 	keyframes = {
 		{ t = 0, reset = true, e = "snap" },
-		-- anticipation: drop the hips, arms flick back
-		{ t = 0.09, e = "linear", p = join(CROUCH, {
-			LT = { -8, 0, 0, 0, -0.45, 0 }, UT = { -22, 0, 0 }, H = { 14, 0, 0 },
-			RUA = { -35, 0, 18 }, RLA = { 30, 0, 0 }, LUA = { -35, 0, -18 }, LLA = { 30, 0, 0 },
-		}) },
-		-- stretched into the blink
-		{ t = 0.15, e = "linear", m = { "Vanish" }, p = {
-			LT = { -25, 0, 0, 0, -0.2, -0.6 }, UT = { -15, 0, 0 },
+		{ t = 0.04, e = "linear", m = { "Vanish" }, p = {
+			LT = { -25, 0, 0, 0, -0.2, -0.6 }, UT = { -15, 0, 0 }, H = { 14, 0, 0 },
 			RUA = { -70, 0, 12 }, RLA = { 10, 0, 0 }, LUA = { -70, 0, -12 }, LLA = { 10, 0, 0 },
 			RUL = { -25, 0, 0 }, RLL = { -20, 0, 0 }, RF = { -10, 0, 0 }, LUL = { 45, 0, 0 }, LLL = { -30, 0, 0 }, LF = { 0, 0, 0 },
 		} },
 		-- arrive low, sliding to a stop with one hand trailing
-		{ t = 0.22, e = "settle", m = { "Appear" }, p = join(DEEP, {
+		{ t = 0.08, e = "settle", m = { "Appear" }, p = join(DEEP, {
 			LT = { -12, 10, 0, 0, -0.8, 0 }, UT = { -20, -12, 0 }, H = { 20, 10, 0 },
 			RUA = { 30, 0, 25 }, RLA = { 40, 0, 0 }, LUA = { -30, 0, -35 }, LLA = { 20, 0, 0 },
 		}) },
-		{ t = 0.42, p = join(CROUCH, {
+		{ t = 0.26, p = join(CROUCH, {
 			LT = { -4, 6, 0, 0, -0.35, 0 }, UT = { -6, -6, 0 }, H = { 6, 4, 0 },
 			RUA = { 18, 0, 14 }, RLA = { 28, 0, 0 }, LUA = { 0, 0, -14 }, LLA = { 18, 0, 0 },
 		}) },
-		{ t = 0.7, reset = true, m = { "End" } },
+		{ t = 0.5, reset = true, m = { "End" } },
 	},
 }
 
@@ -230,13 +225,13 @@ Data.AirTeleport = {
 		{ t = 0, e = "snap", p = join(STANCE, TUCK, {
 			LT = { 10, 0, 0 }, RUA = { 40, 0, 40 }, LUA = { 40, 0, -40 }, RLA = { 60, 0, 0 }, LLA = { 60, 0, 0 },
 		}) },
-		{ t = 0.08, e = "linear", m = { "Vanish" }, p = {
+		{ t = 0.04, e = "linear", m = { "Vanish" }, p = {
 			LT = { 0, 0, 0 }, UT = { 6, 0, 0 }, H = { 12, 0, 0 },
 			RUA = { 170, 0, 10 }, RLA = { 5, 0, 0 }, LUA = { 170, 0, -10 }, LLA = { 5, 0, 0 },
 			RUL = { -5, 0, 0 }, RLL = { -5, 0, 0 }, RF = { -20, 0, 0 }, LUL = { -5, 0, 0 }, LLL = { -5, 0, 0 }, LF = { -20, 0, 0 },
 		} },
 		-- re-form floating, arms open, one knee drawn up
-		{ t = 0.14, e = "settle", m = { "Appear" }, p = {
+		{ t = 0.08, e = "settle", m = { "Appear" }, p = {
 			UT = { 8, 0, 0 }, H = { -6, 0, 0 },
 			RUA = { 20, 0, 70 }, RLA = { 12, 0, 0 }, RH = { -20, 0, 0 }, LUA = { 20, 0, -70 }, LLA = { 12, 0, 0 }, LH = { -20, 0, 0 },
 			RUL = { 55, 0, 6 }, RLL = { -85, 0, 0 }, RF = { 20, 0, 0 }, LUL = { 0, 0, -4 }, LLL = { -15, 0, 0 }, LF = { 25, 0, 0 },
@@ -283,34 +278,6 @@ Data.TeleportStrike = {
 		{ t = 0.3, e = "settle", m = { "Hit" }, p = { UT = { -16, 30, 0 }, RUA = { 104, 0, 26 }, RLA = { 0, 0, 0 }, RH = { 10, 0, 0 } } },
 		{ t = 0.42, p = { UT = { -18, 34, 0 }, H = { -5, -28, 0 }, RUA = { 104, 0, 30 } } },
 		{ t = 0.85, reset = true, m = { "End" } },
-	},
-}
-
-Data.CounterStance = {
-	priority = "Action3", fadeIn = 0.04, fadeOut = 0.15,
-	keyframes = {
-		{ t = 0, reset = true, e = "settle" },
-		{ t = 0.08, p = join(CROUCH, {
-			LT = { 0, 0, 0, 0, -0.3, 0 }, UT = { -6, 0, 0 }, H = { -8, 0, 0 },
-			RUA = { 80, 0, -35 }, RLA = { 70, 0, 0 }, LUA = { 80, 0, 35 }, LLA = { 70, 0, 0 },
-		}) },
-		{ t = 0.6, m = { "End" }, p = { UT = { -8, 0, 0 } } },
-	},
-}
-
-Data.CounterStrike = {
-	priority = "Action4", fadeIn = 0.02, fadeOut = 0.25,
-	keyframes = {
-		{ t = 0, e = "linear", p = join(STANCE, VANISH) },
-		{ t = 0.05, e = "snap", m = { "Vanish" }, p = VANISH },
-		-- appear behind, back-elbow chamber
-		{ t = 0.1, e = "snap", m = { "Appear" }, p = join(CROUCH, {
-			LT = { 0, -20, 0, 0, -0.3, 0 }, UT = { -5, -50, 0 }, H = { 0, 40, 0 },
-			RUA = { -55, 0, 30 }, RLA = { 125, 0, 0 }, LUA = { 50, 0, -20 }, LLA = { 70, 0, 0 },
-		}) },
-		{ t = 0.22, e = "settle", m = { "Hit" }, p = join(LUNGE_L, PALM_R, { LT = { -6, 25, 0, 0, -0.4, 0 }, UT = { -14, 32, 0 } }) },
-		{ t = 0.34, p = { UT = { -13, 35, 0 }, RUA = { 102, 0, 30 } } },
-		{ t = 0.7, reset = true, m = { "End" } },
 	},
 }
 
@@ -497,6 +464,49 @@ Data.BarrierHold = {
 		{ t = 0, p = join(STANCE, { UT = { -6, 0, 0 }, H = { -4, 0, 0 }, RUA = { 95, 0, 45 }, RLA = { 25, 0, 0 }, RH = { 40, 0, 0 }, LUA = { 95, 0, -45 }, LLA = { 25, 0, 0 }, LH = { 40, 0, 0 } }) },
 		{ t = 0.6, p = { UT = { -8, 0, 0 }, RUA = { 98, 0, 48 }, LUA = { 98, 0, -48 } } },
 		{ t = 1.2, p = { UT = { -6, 0, 0 }, RUA = { 95, 0, 45 }, LUA = { 95, 0, -45 } } },
+	},
+}
+
+-- VOID REND (F): blink the enemy to you, one enormous punch that detonates,
+-- blink into the sky above them, catch them in telekinesis, and crush them out of existence.
+Data.VoidRend = {
+	priority = "Action4", fadeIn = 0.06, fadeOut = 0.35,
+	keyframes = {
+		{ t = 0, reset = true, e = "snap" },
+		-- a lazy beckoning hand: "come here"
+		{ t = 0.12, e = "settle", p = { UT = { 2, 12, 0 }, H = { 0, -8, 0 }, RUA = { 100, 0, 10 }, RLA = { 10, 0, 0 }, RH = { -20, 0, 0 } } },
+		{ t = 0.2, e = "snap", m = { "Pull" }, p = { RUA = { 70, 0, 20 }, RLA = { 60, 0, 0 }, RH = { 10, 0, 0 } } },
+		-- coil everything into one punch
+		{ t = 0.34, e = "snap", p = join(DEEP, {
+			LT = { -6, -25, 0, 0, -0.7, 0 }, UT = { -12, -45, 0 }, H = { 0, 35, 0 },
+			RUA = { -50, 0, 40 }, RLA = { 115, 0, 0 }, RH = { 0, 0, 0 }, LUA = { 70, 0, -10 }, LLA = { 70, 0, 0 },
+		}) },
+		{ t = 0.42, e = "settle", m = { "Hit" }, p = join(LUNGE_L, {
+			LT = { -10, 30, 0, 0, -0.5, 0 }, UT = { -20, 34, 0 }, H = { 0, -25, 0 },
+			RUA = { 106, 0, 30 }, RLA = { 0, 0, 0 }, RH = { 10, 0, 0 }, LUA = { -40, 0, -30 }, LLA = { 60, 0, 0 },
+		}) },
+		{ t = 0.62, p = { UT = { -22, 38, 0 }, RUA = { 106, 0, 34 } } },
+		{ t = 0.8, e = "linear", m = { "Vanish" }, p = VANISH },
+		-- waiting in the sky: calm, arms loose, one knee up
+		{ t = 0.9, e = "smooth", m = { "Appear" }, p = join(FLOAT, {
+			LT = { 0, 0, 0 }, UT = { 4, 0, 0 }, H = { -18, 0, 0 },
+			RUA = { 10, 0, 25 }, RLA = { 30, 0, 0 }, RH = { 0, 0, 0 }, LUA = { 10, 0, -25 }, LLA = { 30, 0, 0 }, LH = { 0, 0, 0 },
+		}) },
+		{ t = 1.3, e = "snap", p = { UT = { 2, 0, 0 }, H = { -22, 0, 0 } } },
+		-- the catch: hand snaps out, palm open
+		{ t = 1.45, e = "settle", m = { "Grab" }, p = { UT = { -10, 15, 0 }, H = { -25, -10, 0 }, RUA = { 70, 0, 10 }, RLA = { 5, 0, 0 }, RH = { -30, 0, 0 } } },
+		-- squeezing against resistance
+		{ t = 1.65, e = "linear", p = { RUA = { 72, 0, 12 }, RH = { -15, 0, 0 }, UT = { -12, 17, 0 } } },
+		{ t = 1.8, e = "linear", p = { RUA = { 68, 0, 8 }, RH = { -5, 0, 0 } } },
+		{ t = 1.95, e = "linear", p = { RUA = { 73, 0, 12 }, RH = { 5, 0, 0 } } },
+		{ t = 2.1, e = "snap", p = { UT = { -8, 20, 0 }, RUA = { 78, 0, 10 }, RH = { 20, 0, 0 } } },
+		-- crush: fist slams shut and the whole body tenses
+		{ t = 2.2, e = "settle", m = { "Destroy" }, p = {
+			UT = { -24, 18, 0 }, H = { -30, -10, 0 },
+			RUA = { 50, 0, 0 }, RLA = { 50, 0, 0 }, RH = { -30, 0, 0 }, LUA = { -20, 0, -40 }, LLA = { 40, 0, 0 },
+		} },
+		{ t = 2.5, p = { UT = { -20, 15, 0 } } },
+		{ t = 3.1, reset = true, m = { "End" } },
 	},
 }
 
@@ -1185,6 +1195,38 @@ function Effects.Explosion(pos, radius)
 	Effects.Shake(pos, 2, 0.6)
 end
 
+-- A body coming apart: every piece glows purple, sheds sparks and burns away.
+function Effects.Disintegrate(model)
+	if not model then
+		return
+	end
+	local hl = Instance.new("Highlight")
+	hl.FillColor = PRIMARY
+	hl.OutlineColor = CORE
+	hl.FillTransparency = 0.2
+	hl.DepthMode = Enum.HighlightDepthMode.Occluded
+	hl.Parent = model
+	tween(hl, 1.4, { FillTransparency = 1, OutlineTransparency = 1 })
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") and d.Name ~= "HumanoidRootPart" then
+			burst(d.Position, 10, PRIMARY, 18, 0.5, 0.4)
+			local start = os.clock()
+			task.spawn(function()
+				while d.Parent and os.clock() - start < 1.4 do
+					d.LocalTransparencyModifier = (os.clock() - start) / 1.4
+					task.wait()
+				end
+				if d.Parent then
+					d.LocalTransparencyModifier = 1
+				end
+			end)
+		elseif d:IsA("Decal") then
+			tween(d, 1, { Transparency = 1 })
+		end
+	end
+	Debris:AddItem(hl, 1.5)
+end
+
 function Effects.Telegraph(model)
 	local root = model and model:FindFirstChild("HumanoidRootPart")
 	if root then
@@ -1506,16 +1548,6 @@ table.insert(HitService.DefenseHandlers, function(defender, attacker)
 	return false
 end)
 
-table.insert(HitService.DefenseHandlers, function(defender, attacker)
-	local window = defender:GetAttribute("KapriCounter")
-	if window and os.clock() <= window and attacker and attacker ~= defender then
-		defender:SetAttribute("KapriCounter", nil)
-		Abilities.pendingCounter[defender] = attacker -- TeleportCounter picks this up next frame
-		return true
-	end
-	return false
-end)
-
 ----------------------------------------------------------------------
 -- Requests from clients
 ----------------------------------------------------------------------
@@ -1559,7 +1591,7 @@ end)
 put("game.ServerScriptService.KapriServer", "HitService", "ModuleScript", [======[-- ServerScriptService.KapriServer.HitService (ModuleScript)
 -- Hit detection and damage ONLY. No animation code lives here.
 -- Abilities ask "who is in this area?" and "deal this damage";
--- defenses (barrier, counter) plug in through DefenseHandlers.
+-- defenses (like the barrier) plug in through DefenseHandlers.
 
 local HitService = {}
 
@@ -1623,7 +1655,7 @@ function HitService.queryCone(origin, dir, range, halfAngleDeg, exclude)
 end
 
 -- Deals damage. info = { knockback = Vector3?, ragdoll = seconds?, kind = string? }
--- Returns true if the hit landed (not blocked or countered).
+-- Returns true if the hit landed (not blocked).
 function HitService.damage(attacker, target, amount, info)
 	info = info or {}
 	if not HitService.isAlive(target) then
@@ -2033,7 +2065,7 @@ end
 ----------------------------------------------------------------------
 Abilities.TeleportDash = function(ctx)
 	local tl = Timeline.new("TeleportDash")
-	local dir = flat(ctx.dir or ctx.root.CFrame.LookVector)
+	local dir = flat(ctx.root.CFrame.LookVector) -- always the way Kapri faces
 	tl:wait("Vanish")
 	-- a different distance every time, but never a short hop
 	local cfg = Config.Abilities.TeleportDash
@@ -2044,12 +2076,12 @@ Abilities.TeleportDash = function(ctx)
 	Blink.vanish(ctx.character)
 	tl:wait("Appear")
 	Blink.appear(ctx.character, Blink.facing(to, to + dir))
-	tl:finish()
+	-- no tl:finish(): the recovery is just animation, so the next dash can start now
 end
 
 Abilities.AirTeleport = function(ctx)
 	local tl = Timeline.new("AirTeleport")
-	local dir = flat(ctx.dir or ctx.root.CFrame.LookVector)
+	local dir = flat(ctx.root.CFrame.LookVector)
 	tl:wait("Vanish")
 	local from = ctx.root.Position
 	local to = Blink.clampPath(ctx.character, from, from + dir * Config.Abilities.AirTeleport.range + Vector3.new(0, 6, 0))
@@ -2057,7 +2089,6 @@ Abilities.AirTeleport = function(ctx)
 	tl:wait("Appear")
 	Blink.appear(ctx.character, Blink.facing(to, to + dir))
 	Blink.hover(ctx.character, to, 0.3) -- brief hang time to keep an air combo going
-	tl:finish()
 end
 
 Abilities.BehindTeleport = function(ctx)
@@ -2101,46 +2132,6 @@ Abilities.TeleportStrike = function(ctx)
 	Blink.appear(ctx.character, Blink.facing(spot, tr.Position))
 	tl:wait("Hit")
 	hit(ctx, target, DMG.TeleportStrike, fromDir * 90 + Vector3.new(0, 20, 0), 0.9, 1.3)
-	tl:finish()
-end
-
--- Counter: open a short window. If a hit lands inside it, the defense hook
--- in KapriServer cancels the damage and records the attacker here.
-Abilities.pendingCounter = {}
-
-Abilities.TeleportCounter = function(ctx)
-	local window = 0.6
-	ctx.character:SetAttribute("KapriCounter", os.clock() + window)
-	Abilities.pendingCounter[ctx.character] = nil
-	local deadline = os.clock() + window
-	while os.clock() < deadline do
-		local attacker = Abilities.pendingCounter[ctx.character]
-		if attacker then
-			Abilities.pendingCounter[ctx.character] = nil
-			ctx.character:SetAttribute("KapriCounter", nil)
-			Abilities.runCounterStrike(ctx, attacker)
-			return
-		end
-		task.wait()
-	end
-	ctx.character:SetAttribute("KapriCounter", nil)
-end
-
--- Called by the defense hook when a hit lands inside the counter window.
-function Abilities.runCounterStrike(ctx, attacker)
-	ctx.playAnim("CounterStrike")
-	local tl = Timeline.new("CounterStrike")
-	tl:wait("Vanish")
-	Blink.vanish(ctx.character)
-	tl:wait("Appear")
-	local ar = rootOf(attacker)
-	if not ar then
-		return
-	end
-	local behind = Blink.toGround(ctx.character, ar.Position + flat(ar.CFrame.LookVector) * -3.2)
-	Blink.appear(ctx.character, Blink.facing(behind, ar.Position))
-	tl:wait("Hit")
-	hit(ctx, attacker, DMG.CounterStrike, flat(ar.Position - ctx.root.Position) * 85 + Vector3.new(0, 30, 0), 1, 1.3)
 	tl:finish()
 end
 
@@ -2215,6 +2206,97 @@ Abilities.TeleportExecution = function(ctx)
 		task.delay(0.1, function()
 			fx("GroundImpact", groundBelow(ctx, tr.Position), 1.4)
 		end)
+	end
+	tl:finish()
+end
+
+-- Shatters a body: joints come apart, limbs fly, everything burns away purple.
+local function obliterate(model, center)
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("AnimationConstraint") or d:IsA("Motor6D") or d:IsA("BallSocketConstraint") or d:IsA("Weld") then
+			d:Destroy()
+		end
+	end
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.CanCollide = true
+			local out = d.Position - center
+			out = out.Magnitude > 0.1 and out.Unit or Vector3.new(math.random() - 0.5, 1, math.random() - 0.5).Unit
+			d.AssemblyLinearVelocity = out * (60 + math.random() * 50) + Vector3.new(0, 25, 0)
+			d.AssemblyAngularVelocity = Vector3.new(math.random(-20, 20), math.random(-20, 20), math.random(-20, 20))
+		end
+	end
+	fx("Disintegrate", model)
+end
+
+Abilities.VoidRend = function(ctx)
+	local target = requireTarget(ctx)
+	if not target then
+		return false
+	end
+	local cfg = Config.Abilities.VoidRend
+	local tl = Timeline.new("VoidRend")
+	local look = flat(ctx.root.CFrame.LookVector)
+
+	-- 1. teleport the enemy right in front of Kapri
+	tl:wait("Pull")
+	local tr = rootOf(target)
+	fx("Vanish", target, tr.CFrame)
+	local front = Blink.toGround(target, ctx.root.Position + look * 3.2)
+	target:PivotTo(Blink.facing(front, ctx.root.Position))
+	fx("Appear", front)
+	local hold = Telekinesis.hold(target, front, 60)
+	fx("TKHold", target)
+
+	-- 2. one punch, one purple detonation, straight up
+	tl:wait("Hit")
+	tr = rootOf(target)
+	local impactPos = tr.Position
+	fx("Explosion", impactPos, 9)
+	HitService.damage(ctx.character, target, DMG.VoidPunch)
+	local sky = impactPos + Vector3.new(0, cfg.launchHeight, 0) + look * 4
+	if hold then
+		hold:moveTo(sky, 14)
+	end
+	fx("TKEnd", target)
+
+	-- 3. blink into the sky and wait above them
+	tl:wait("Vanish")
+	Blink.vanish(ctx.character)
+	tl:wait("Appear")
+	local perch = sky + Vector3.new(0, 5, 0) - look * 6
+	Blink.appear(ctx.character, Blink.facing(perch, sky))
+	local def = Library.Get("VoidRend")
+	Blink.hover(ctx.character, perch, def.length - 0.9 - 0.4, 40)
+
+	-- 4. the catch
+	tl:wait("Grab")
+	fx("TKHold", target)
+	fx("Aura", ctx.character, 1.2)
+	local squeezing = true
+	task.spawn(function()
+		local k = 0
+		while squeezing and hold and hold.alive do
+			k += 1
+			hold:moveTo(sky + Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * math.min(k * 0.1, 1.4), 60)
+			task.wait(0.05)
+		end
+	end)
+
+	-- 5. crush
+	tl:wait("Destroy")
+	squeezing = false
+	tr = rootOf(target)
+	local center = tr and tr.Position or sky
+	fx("Crush", center)
+	task.wait(0.16)
+	fx("Explosion", center, 12)
+	if hold then
+		hold:release(Vector3.zero, 3)
+	end
+	fx("TKEnd", target)
+	if HitService.damage(ctx.character, target, DMG.VoidDestroy) then
+		obliterate(target, center)
 	end
 	tl:finish()
 end
@@ -2636,7 +2718,7 @@ return Abilities
 ]======])
 put("game.ServerScriptService", "KapriTrainingDummies", "Script", [======[-- ServerScriptService.KapriTrainingDummies (Script)
 -- Test targets for Kapri. Three still dummies plus one "Sparring Dummy"
--- that walks up and punches, so you can test Counter (F) and Barrier (B).
+-- that walks up and punches, so you can test Barrier (B).
 -- Delete this script when you have real enemies.
 
 local Players = game:GetService("Players")
@@ -2825,7 +2907,7 @@ local function cast(abilityName)
 	local def = Library.Get(cfg.anim)
 	local aim, target = aimInfo()
 	cooldowns[abilityName] = now + cfg.cooldown
-	busyUntil = now + (def and def.length or 0.5)
+	busyUntil = now + (cfg.lockTime or (def and def.length) or 0.5)
 	controller:Play(cfg.anim)
 	AbilityRemote:FireServer(abilityName, aim, target, moveDirection())
 end
@@ -2947,7 +3029,7 @@ end
 -- Keybind HUD (handy while testing; delete when you have real UI)
 ----------------------------------------------------------------------
 local ORDER = {
-	{ "Teleport", { "TeleportDash", "BehindTeleport", "TeleportStrike", "TeleportCounter", "RapidTeleportCombo", "TeleportExecution" } },
+	{ "Teleport", { "TeleportDash", "BehindTeleport", "TeleportStrike", "RapidTeleportCombo", "TeleportExecution", "VoidRend" } },
 	{ "Telekinesis", { "TKGrab", "TKSlam", "TKThrow", "ObjectBarrage", "ForcePush", "ForceCrush", "FloatingCombo", "TKBarrier" } },
 	{ "Combined", { "GravityDrop", "SkywardAmbush", "PhantomOrbit", "ReversePull", "Singularity" } },
 }
@@ -2996,7 +3078,7 @@ for _, group in ipairs(ORDER) do
 	addLabel(group[1], Config.Colors.Core, true)
 	for _, name in ipairs(group[2]) do
 		local cfg = Config.Abilities[name]
-		local suffix = name == "TeleportDash" and " (air: Air Teleport)" or (cfg.hold and " (hold)" or "")
+		local suffix = name == "TeleportDash" and " (spam it)" or (cfg.hold and " (hold)" or "")
 		labels[name] = addLabel(("[%s] %s%s"):format(keyText(cfg.key), name, suffix), Color3.new(1, 1, 1))
 	end
 end

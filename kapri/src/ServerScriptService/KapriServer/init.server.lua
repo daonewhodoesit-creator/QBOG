@@ -161,16 +161,6 @@ table.insert(HitService.DefenseHandlers, function(defender, attacker)
 	return false
 end)
 
-table.insert(HitService.DefenseHandlers, function(defender, attacker)
-	local window = defender:GetAttribute("KapriCounter")
-	if window and os.clock() <= window and attacker and attacker ~= defender then
-		defender:SetAttribute("KapriCounter", nil)
-		Abilities.pendingCounter[defender] = attacker -- TeleportCounter picks this up next frame
-		return true
-	end
-	return false
-end)
-
 ----------------------------------------------------------------------
 -- Requests from clients
 ----------------------------------------------------------------------

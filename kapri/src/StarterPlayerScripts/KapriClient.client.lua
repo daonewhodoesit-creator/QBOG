@@ -83,7 +83,7 @@ local function cast(abilityName)
 	local def = Library.Get(cfg.anim)
 	local aim, target = aimInfo()
 	cooldowns[abilityName] = now + cfg.cooldown
-	busyUntil = now + (def and def.length or 0.5)
+	busyUntil = now + (cfg.lockTime or (def and def.length) or 0.5)
 	controller:Play(cfg.anim)
 	AbilityRemote:FireServer(abilityName, aim, target, moveDirection())
 end
@@ -205,7 +205,7 @@ end
 -- Keybind HUD (handy while testing; delete when you have real UI)
 ----------------------------------------------------------------------
 local ORDER = {
-	{ "Teleport", { "TeleportDash", "BehindTeleport", "TeleportStrike", "TeleportCounter", "RapidTeleportCombo", "TeleportExecution" } },
+	{ "Teleport", { "TeleportDash", "BehindTeleport", "TeleportStrike", "RapidTeleportCombo", "TeleportExecution", "VoidRend" } },
 	{ "Telekinesis", { "TKGrab", "TKSlam", "TKThrow", "ObjectBarrage", "ForcePush", "ForceCrush", "FloatingCombo", "TKBarrier" } },
 	{ "Combined", { "GravityDrop", "SkywardAmbush", "PhantomOrbit", "ReversePull", "Singularity" } },
 }
@@ -254,7 +254,7 @@ for _, group in ipairs(ORDER) do
 	addLabel(group[1], Config.Colors.Core, true)
 	for _, name in ipairs(group[2]) do
 		local cfg = Config.Abilities[name]
-		local suffix = name == "TeleportDash" and " (air: Air Teleport)" or (cfg.hold and " (hold)" or "")
+		local suffix = name == "TeleportDash" and " (spam it)" or (cfg.hold and " (hold)" or "")
 		labels[name] = addLabel(("[%s] %s%s"):format(keyText(cfg.key), name, suffix), Color3.new(1, 1, 1))
 	end
 end

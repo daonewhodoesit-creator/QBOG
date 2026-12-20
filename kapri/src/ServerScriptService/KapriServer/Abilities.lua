@@ -103,7 +103,7 @@ end
 ----------------------------------------------------------------------
 Abilities.TeleportDash = function(ctx)
 	local tl = Timeline.new("TeleportDash")
-	local dir = flat(ctx.dir or ctx.root.CFrame.LookVector)
+	local dir = flat(ctx.root.CFrame.LookVector) -- always the way Kapri faces
 	tl:wait("Vanish")
 	-- a different distance every time, but never a short hop
 	local cfg = Config.Abilities.TeleportDash
@@ -114,12 +114,12 @@ Abilities.TeleportDash = function(ctx)
 	Blink.vanish(ctx.character)
 	tl:wait("Appear")
 	Blink.appear(ctx.character, Blink.facing(to, to + dir))
-	tl:finish()
+	-- no tl:finish(): the recovery is just animation, so the next dash can start now
 end
 
 Abilities.AirTeleport = function(ctx)
 	local tl = Timeline.new("AirTeleport")
-	local dir = flat(ctx.dir or ctx.root.CFrame.LookVector)
+	local dir = flat(ctx.root.CFrame.LookVector)
 	tl:wait("Vanish")
 	local from = ctx.root.Position
 	local to = Blink.clampPath(ctx.character, from, from + dir * Config.Abilities.AirTeleport.range + Vector3.new(0, 6, 0))
@@ -127,7 +127,6 @@ Abilities.AirTeleport = function(ctx)
 	tl:wait("Appear")
 	Blink.appear(ctx.character, Blink.facing(to, to + dir))
 	Blink.hover(ctx.character, to, 0.3) -- brief hang time to keep an air combo going
-	tl:finish()
 end
 
 Abilities.BehindTeleport = function(ctx)
@@ -171,46 +170,6 @@ Abilities.TeleportStrike = function(ctx)
 	Blink.appear(ctx.character, Blink.facing(spot, tr.Position))
 	tl:wait("Hit")
 	hit(ctx, target, DMG.TeleportStrike, fromDir * 90 + Vector3.new(0, 20, 0), 0.9, 1.3)
-	tl:finish()
-end
-
--- Counter: open a short window. If a hit lands inside it, the defense hook
--- in KapriServer cancels the damage and records the attacker here.
-Abilities.pendingCounter = {}
-
-Abilities.TeleportCounter = function(ctx)
-	local window = 0.6
-	ctx.character:SetAttribute("KapriCounter", os.clock() + window)
-	Abilities.pendingCounter[ctx.character] = nil
-	local deadline = os.clock() + window
-	while os.clock() < deadline do
-		local attacker = Abilities.pendingCounter[ctx.character]
-		if attacker then
-			Abilities.pendingCounter[ctx.character] = nil
-			ctx.character:SetAttribute("KapriCounter", nil)
-			Abilities.runCounterStrike(ctx, attacker)
-			return
-		end
-		task.wait()
-	end
-	ctx.character:SetAttribute("KapriCounter", nil)
-end
-
--- Called by the defense hook when a hit lands inside the counter window.
-function Abilities.runCounterStrike(ctx, attacker)
-	ctx.playAnim("CounterStrike")
-	local tl = Timeline.new("CounterStrike")
-	tl:wait("Vanish")
-	Blink.vanish(ctx.character)
-	tl:wait("Appear")
-	local ar = rootOf(attacker)
-	if not ar then
-		return
-	end
-	local behind = Blink.toGround(ctx.character, ar.Position + flat(ar.CFrame.LookVector) * -3.2)
-	Blink.appear(ctx.character, Blink.facing(behind, ar.Position))
-	tl:wait("Hit")
-	hit(ctx, attacker, DMG.CounterStrike, flat(ar.Position - ctx.root.Position) * 85 + Vector3.new(0, 30, 0), 1, 1.3)
 	tl:finish()
 end
 
@@ -285,6 +244,97 @@ Abilities.TeleportExecution = function(ctx)
 		task.delay(0.1, function()
 			fx("GroundImpact", groundBelow(ctx, tr.Position), 1.4)
 		end)
+	end
+	tl:finish()
+end
+
+-- Shatters a body: joints come apart, limbs fly, everything burns away purple.
+local function obliterate(model, center)
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("AnimationConstraint") or d:IsA("Motor6D") or d:IsA("BallSocketConstraint") or d:IsA("Weld") then
+			d:Destroy()
+		end
+	end
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.CanCollide = true
+			local out = d.Position - center
+			out = out.Magnitude > 0.1 and out.Unit or Vector3.new(math.random() - 0.5, 1, math.random() - 0.5).Unit
+			d.AssemblyLinearVelocity = out * (60 + math.random() * 50) + Vector3.new(0, 25, 0)
+			d.AssemblyAngularVelocity = Vector3.new(math.random(-20, 20), math.random(-20, 20), math.random(-20, 20))
+		end
+	end
+	fx("Disintegrate", model)
+end
+
+Abilities.VoidRend = function(ctx)
+	local target = requireTarget(ctx)
+	if not target then
+		return false
+	end
+	local cfg = Config.Abilities.VoidRend
+	local tl = Timeline.new("VoidRend")
+	local look = flat(ctx.root.CFrame.LookVector)
+
+	-- 1. teleport the enemy right in front of Kapri
+	tl:wait("Pull")
+	local tr = rootOf(target)
+	fx("Vanish", target, tr.CFrame)
+	local front = Blink.toGround(target, ctx.root.Position + look * 3.2)
+	target:PivotTo(Blink.facing(front, ctx.root.Position))
+	fx("Appear", front)
+	local hold = Telekinesis.hold(target, front, 60)
+	fx("TKHold", target)
+
+	-- 2. one punch, one purple detonation, straight up
+	tl:wait("Hit")
+	tr = rootOf(target)
+	local impactPos = tr.Position
+	fx("Explosion", impactPos, 9)
+	HitService.damage(ctx.character, target, DMG.VoidPunch)
+	local sky = impactPos + Vector3.new(0, cfg.launchHeight, 0) + look * 4
+	if hold then
+		hold:moveTo(sky, 14)
+	end
+	fx("TKEnd", target)
+
+	-- 3. blink into the sky and wait above them
+	tl:wait("Vanish")
+	Blink.vanish(ctx.character)
+	tl:wait("Appear")
+	local perch = sky + Vector3.new(0, 5, 0) - look * 6
+	Blink.appear(ctx.character, Blink.facing(perch, sky))
+	local def = Library.Get("VoidRend")
+	Blink.hover(ctx.character, perch, def.length - 0.9 - 0.4, 40)
+
+	-- 4. the catch
+	tl:wait("Grab")
+	fx("TKHold", target)
+	fx("Aura", ctx.character, 1.2)
+	local squeezing = true
+	task.spawn(function()
+		local k = 0
+		while squeezing and hold and hold.alive do
+			k += 1
+			hold:moveTo(sky + Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * math.min(k * 0.1, 1.4), 60)
+			task.wait(0.05)
+		end
+	end)
+
+	-- 5. crush
+	tl:wait("Destroy")
+	squeezing = false
+	tr = rootOf(target)
+	local center = tr and tr.Position or sky
+	fx("Crush", center)
+	task.wait(0.16)
+	fx("Explosion", center, 12)
+	if hold then
+		hold:release(Vector3.zero, 3)
+	end
+	fx("TKEnd", target)
+	if HitService.damage(ctx.character, target, DMG.VoidDestroy) then
+		obliterate(target, center)
 	end
 	tl:finish()
 end

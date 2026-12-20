@@ -36,14 +36,14 @@ Already installed in the place. To install into another place, paste
 ## Testing
 
 Press **Play**. Aim with the mouse cursor (otherwise the nearest enemy is used).
-The red **Sparring Dummy** walks up and punches, so you can test Counter and Barrier.
+The red **Sparring Dummy** walks up and punches, so you can test Barrier.
 
 | Key | Move | Key | Move |
 |---|---|---|---|
-| Q | Teleport Dash (in the air: Air Teleport) | Z | Telekinetic Grab |
+| Q | Teleport Dash, spammable, 45-85 studs the way you face (air: Air Teleport) | Z | Telekinetic Grab |
 | E | Behind-the-Back Teleport | 1 | Telekinetic Slam |
 | R | Teleport Strike | 2 | Telekinetic Throw |
-| F | Teleport Counter (press as a punch comes) | 3 | Object Manipulation (rock barrage) |
+| F | Void Rend: blink them to you, explosive punch, catch them in the sky, crush | 3 | Object Manipulation (rock barrage) |
 | T | Rapid Teleport Combo | 4 | Force Push |
 | X | Teleport Execution | 5 | Force Crush |
 | C | Gravity Drop (lift, blink above, slam) | 6 | Floating Combo |
@@ -61,5 +61,5 @@ Animations built at runtime only work in Studio. For a live game:
 ## Priorities
 
 Action: dash, air teleport, grab. Action2: strikes, telekinesis, combos.
-Action3: counter stance, barrier. Action4: counter strike, Singularity.
+Action3: barrier. Action4: Void Rend, Singularity.
 Starting a move fades the previous one out over the new move's fade-in, so tracks never stack.

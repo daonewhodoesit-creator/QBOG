@@ -264,6 +264,38 @@ function Effects.Explosion(pos, radius)
 	Effects.Shake(pos, 2, 0.6)
 end
 
+-- A body coming apart: every piece glows purple, sheds sparks and burns away.
+function Effects.Disintegrate(model)
+	if not model then
+		return
+	end
+	local hl = Instance.new("Highlight")
+	hl.FillColor = PRIMARY
+	hl.OutlineColor = CORE
+	hl.FillTransparency = 0.2
+	hl.DepthMode = Enum.HighlightDepthMode.Occluded
+	hl.Parent = model
+	tween(hl, 1.4, { FillTransparency = 1, OutlineTransparency = 1 })
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") and d.Name ~= "HumanoidRootPart" then
+			burst(d.Position, 10, PRIMARY, 18, 0.5, 0.4)
+			local start = os.clock()
+			task.spawn(function()
+				while d.Parent and os.clock() - start < 1.4 do
+					d.LocalTransparencyModifier = (os.clock() - start) / 1.4
+					task.wait()
+				end
+				if d.Parent then
+					d.LocalTransparencyModifier = 1
+				end
+			end)
+		elseif d:IsA("Decal") then
+			tween(d, 1, { Transparency = 1 })
+		end
+	end
+	Debris:AddItem(hl, 1.5)
+end
+
 function Effects.Telegraph(model)
 	local root = model and model:FindFirstChild("HumanoidRootPart")
 	if root then

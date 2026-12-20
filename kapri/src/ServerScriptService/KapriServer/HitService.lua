@@ -1,7 +1,7 @@
 -- ServerScriptService.KapriServer.HitService (ModuleScript)
 -- Hit detection and damage ONLY. No animation code lives here.
 -- Abilities ask "who is in this area?" and "deal this damage";
--- defenses (barrier, counter) plug in through DefenseHandlers.
+-- defenses (like the barrier) plug in through DefenseHandlers.
 
 local HitService = {}
 
@@ -65,7 +65,7 @@ function HitService.queryCone(origin, dir, range, halfAngleDeg, exclude)
 end
 
 -- Deals damage. info = { knockback = Vector3?, ragdoll = seconds?, kind = string? }
--- Returns true if the hit landed (not blocked or countered).
+-- Returns true if the hit landed (not blocked).
 function HitService.damage(attacker, target, amount, info)
 	info = info or {}
 	if not HitService.isAlive(target) then

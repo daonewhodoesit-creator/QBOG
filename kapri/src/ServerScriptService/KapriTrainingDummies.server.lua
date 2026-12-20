@@ -1,6 +1,6 @@
 -- ServerScriptService.KapriTrainingDummies (Script)
 -- Test targets for Kapri. Three still dummies plus one "Sparring Dummy"
--- that walks up and punches, so you can test Counter (F) and Barrier (B).
+-- that walks up and punches, so you can test Barrier (B).
 -- Delete this script when you have real enemies.
 
 local Players = game:GetService("Players")
