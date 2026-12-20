@@ -95,6 +95,22 @@ Config.Damage = {
 Config.CastWalkSpeed = 4
 Config.NormalWalkSpeed = 16
 
+-- Power aura: every ability builds power (0 to 1); it fades when Kapri rests.
+-- More power = bigger purple aura and darker, brighter glowing eyes.
+Config.Power = {
+	Gain = {
+		Default = 0.08,
+		TeleportDash = 0.025, AirTeleport = 0.025, -- spammable, so small
+		TKBarrier = 0.05,
+		TeleportExecution = 0.18, VoidRend = 0.25, Singularity = 0.25,
+	},
+	DecayDelay = 6,        -- seconds without an ability before it starts fading
+	DecayPerSecond = 0.04, -- full to empty in about 25 seconds
+	MaxAuraRate = 70,      -- particles per second per body part at full power
+	EyeColorLow = Color3.fromRGB(170, 110, 255),
+	EyeColorHigh = Color3.fromRGB(55, 0, 105), -- deep dark purple
+}
+
 -- Visual theme
 Config.Colors = {
 	Primary = Color3.fromRGB(150, 90, 255),

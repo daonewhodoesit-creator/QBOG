@@ -14,6 +14,7 @@ local EffectRemote = Remotes:WaitForChild("Effect")
 local HitService = require(script.HitService)
 local Blink = require(script.Blink)
 local Abilities = require(script.Abilities)
+local PowerAura = require(script.PowerAura)
 
 local function fireEffect(kind, ...)
 	EffectRemote:FireAllClients(kind, ...)
@@ -119,6 +120,7 @@ local function setBarrier(player, on)
 		end
 		character:SetAttribute("KapriBarrier", true)
 		fireEffect("Barrier", character, true)
+		PowerAura.gain(character, "TKBarrier")
 		local hum = character:FindFirstChildOfClass("Humanoid")
 		if hum then
 			hum.WalkSpeed = Config.CastWalkSpeed
@@ -198,5 +200,6 @@ AbilityRemote.OnServerEvent:Connect(function(player, abilityName, aim, target, e
 		ctx.target = chooseTarget(ctx, target, cfg.range)
 	end
 	state.cooldowns[abilityName] = now + cfg.cooldown
+	PowerAura.gain(ctx.character, abilityName)
 	task.spawn(run, player, abilityName, fn, ctx, state)
 end)

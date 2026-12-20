@@ -19,6 +19,7 @@ abilities that are timed off markers inside the animations.
 | `ServerScriptService.KapriServer.Blink` | ModuleScript | Teleport movement (safe ground spots, vanish/appear, hide, hover) |
 | `ServerScriptService.KapriServer.Telekinesis` | ModuleScript | Suspending, moving and throwing bodies (AlignPosition) |
 | `ServerScriptService.KapriServer.HitService` | ModuleScript | Hit detection and damage only |
+| `ServerScriptService.KapriServer.PowerAura` | ModuleScript | Power that builds with every ability: purple aura, glow and deep-purple eyes (tune in `Config.Power`) |
 | `ServerScriptService.KapriTrainingDummies` | Script | Test dummies (delete when you have real enemies) |
 | `StarterPlayer.StarterPlayerScripts.KapriClient` | LocalScript | Input, plays animations instantly, plays effects, keybind HUD |
 | `ServerStorage.KapriAnimations` | KeyframeSequences | The 21 animations, ready to upload |
