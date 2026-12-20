@@ -105,8 +105,11 @@ Abilities.TeleportDash = function(ctx)
 	local tl = Timeline.new("TeleportDash")
 	local dir = flat(ctx.dir or ctx.root.CFrame.LookVector)
 	tl:wait("Vanish")
+	-- a different distance every time, but never a short hop
+	local cfg = Config.Abilities.TeleportDash
+	local distance = cfg.minDistance + math.random() * (cfg.maxDistance - cfg.minDistance)
 	local from = ctx.root.Position
-	local to = Blink.clampPath(ctx.character, from, from + dir * Config.Abilities.TeleportDash.range)
+	local to = Blink.clampPath(ctx.character, from, from + dir * distance)
 	to = Blink.toGround(ctx.character, to)
 	Blink.vanish(ctx.character)
 	tl:wait("Appear")
@@ -340,17 +343,20 @@ Abilities.TKThrow = function(ctx)
 	if not target then
 		return false
 	end
+	local cfg = Config.Abilities.TKThrow
 	local tl = Timeline.new("TKThrow")
 	tl:wait("Lift")
-	local hold = liftTarget(ctx, target, 4)
+	-- rip them off the ground and hang them high before the throw
+	local hold = liftTarget(ctx, target, cfg.liftHeight, 26)
 	tl:wait("Throw")
 	local look, right = flat(ctx.root.CFrame.LookVector), flat(ctx.root.CFrame.RightVector)
 	local dir = (look * 0.6 + right).Unit
 	if hold then
-		hold:release(dir * 120 + Vector3.new(0, 30, 0), 1.4)
+		hold:release(dir * cfg.throwSpeed + Vector3.new(0, cfg.throwLift, 0), 3)
 	end
 	fx("TKEnd", target)
 	fx("Shockwave", rootOf(target).Position, dir)
+	fx("Impact", rootOf(target).Position, 1.2)
 	HitService.damage(ctx.character, target, DMG.Throw)
 	tl:finish()
 end
@@ -360,10 +366,15 @@ Abilities.ObjectBarrage = function(ctx)
 	local debrisFolder = workspace:FindFirstChild("KapriDebris") or Instance.new("Folder")
 	debrisFolder.Name = "KapriDebris"
 	debrisFolder.Parent = workspace
+	local base = ctx.root.Position
 	tl:wait("Lift")
 	fx("Aura", ctx.character, 1)
+	-- Kapri rises off the ground with the debris and stays up until the volley is gone
+	local def = Library.Get("ObjectBarrage")
+	local floatPos = base + Vector3.new(0, Config.Abilities.ObjectBarrage.floatHeight, 0)
+	Blink.hover(ctx.character, floatPos, def.length - 0.5 + 0.35, 10) -- slow, weightless rise
+	fx("Shockwave", base - Vector3.new(0, 2.5, 0), Vector3.new(0, 1, 0))
 	local rocks = {}
-	local base = ctx.root.Position
 	for i = 1, 5 do
 		local angle = (i / 5) * math.pi * 2
 		local offset = Vector3.new(math.cos(angle) * 5, 0, math.sin(angle) * 5)

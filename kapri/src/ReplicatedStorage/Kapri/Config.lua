@@ -40,7 +40,7 @@ Config.AnimationIds = {
 ----------------------------------------------------------------------
 Config.Abilities = {
 	-- Teleportation
-	TeleportDash       = { key = Enum.KeyCode.Q,     anim = "TeleportDash",       cooldown = 1.2, range = 24 },
+	TeleportDash       = { key = Enum.KeyCode.Q,     anim = "TeleportDash",       cooldown = 1.2, range = 0, minDistance = 45, maxDistance = 85 },
 	AirTeleport        = { key = nil,                anim = "AirTeleport",        cooldown = 1.2, range = 16 }, -- Q while airborne
 	BehindTeleport     = { key = Enum.KeyCode.E,     anim = "BehindTeleport",     cooldown = 3,   range = 40 },
 	TeleportStrike     = { key = Enum.KeyCode.R,     anim = "TeleportStrike",     cooldown = 3,   range = 40 },
@@ -50,8 +50,8 @@ Config.Abilities = {
 	-- Telekinesis
 	TKGrab             = { key = Enum.KeyCode.Z,     anim = "TKGrab",             cooldown = 3,   range = 45 },
 	TKSlam             = { key = Enum.KeyCode.One,   anim = "TKSlam",             cooldown = 5,   range = 45 },
-	TKThrow            = { key = Enum.KeyCode.Two,   anim = "TKThrow",            cooldown = 5,   range = 45 },
-	ObjectBarrage      = { key = Enum.KeyCode.Three, anim = "ObjectBarrage",      cooldown = 7,   range = 80 },
+	TKThrow            = { key = Enum.KeyCode.Two,   anim = "TKThrow",            cooldown = 5,   range = 45, liftHeight = 9, throwSpeed = 320, throwLift = 110 },
+	ObjectBarrage      = { key = Enum.KeyCode.Three, anim = "ObjectBarrage",      cooldown = 7,   range = 80, floatHeight = 6 },
 	ForcePush          = { key = Enum.KeyCode.Four,  anim = "ForcePush",          cooldown = 4,   range = 16 },
 	ForceCrush         = { key = Enum.KeyCode.Five,  anim = "ForceCrush",         cooldown = 8,   range = 45 },
 	FloatingCombo      = { key = Enum.KeyCode.Six,   anim = "FloatingCombo",      cooldown = 8,   range = 25 },

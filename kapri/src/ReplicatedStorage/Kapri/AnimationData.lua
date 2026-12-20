@@ -48,6 +48,8 @@ local STAND = { RUL = { 6, 0, 2 }, RLL = { -10, 0, 0 }, RF = { 4, 0, 0 }, LUL = 
 local CROUCH = { RUL = { 35, 0, 4 }, RLL = { -60, 0, 0 }, RF = { 25, 0, 0 }, LUL = { 30, 0, -4 }, LLL = { -55, 0, 0 }, LF = { 25, 0, 0 } }
 local DEEP = { RUL = { 75, 0, 8 }, RLL = { -110, 0, 0 }, RF = { 35, 0, 0 }, LUL = { 22, 0, -25 }, LLL = { -80, 0, 0 }, LF = { 58, 0, 0 } }
 local TUCK = { RUL = { 65, 0, 4 }, RLL = { -100, 0, 0 }, RF = { 20, 0, 0 }, LUL = { 78, 0, -4 }, LLL = { -108, 0, 0 }, LF = { 20, 0, 0 } }
+-- Hanging in the air: one knee drawn up, the other leg loose.
+local FLOAT = { RUL = { 50, 0, 6 }, RLL = { -80, 0, 0 }, RF = { 20, 0, 0 }, LUL = { 12, 0, -6 }, LLL = { -30, 0, 0 }, LF = { 30, 0, 0 } }
 local LUNGE_L = { LUL = { 55, 0, 0 }, LLL = { -45, 0, 0 }, LF = { -5, 0, 0 }, RUL = { -30, 0, 4 }, RLL = { -25, 0, 0 }, RF = { 25, 0, 0 } }
 -- Compact "folding into nothing" pose used on every Vanish frame.
 local VANISH = {
@@ -293,13 +295,14 @@ Data.ObjectBarrage = {
 			LT = { 0, 0, 0, 0, -0.3, 0 }, UT = { -6, 0, 0 }, H = { -10, 0, 0 },
 			RUA = { 15, 0, 30 }, RLA = { 35, 0, 0 }, RH = { -30, 0, 0 }, LUA = { 15, 0, -30 }, LLA = { 35, 0, 0 }, LH = { -30, 0, 0 },
 		}) },
-		{ t = 0.5, m = { "Lift" }, p = join(STAND, {
-			LT = { 0, 0, 0, 0, -0.05, 0 }, UT = { 12, 0, 0 }, H = { 18, 0, 0 },
+		{ t = 0.5, m = { "Lift" }, p = join(FLOAT, {
+			LT = { 0, 0, 0, 0, 0, 0 }, UT = { 12, 0, 0 }, H = { 18, 0, 0 },
 			RUA = { 100, 0, 35 }, RLA = { 15, 0, 0 }, RH = { -10, 0, 0 }, LUA = { 100, 0, -35 }, LLA = { 15, 0, 0 }, LH = { -10, 0, 0 },
 		}) },
 		{ t = 0.85, e = "snap", p = { UT = { 16, 0, 0 }, RUA = { 120, 0, 40 }, LUA = { 120, 0, -40 } } },
-		{ t = 0.98, e = "settle", m = { "Launch" }, p = join(LUNGE_L, DOUBLE_PALM, { LT = { -6, 0, 0, 0, -0.3, 0 } }) },
+		{ t = 0.98, e = "settle", m = { "Launch" }, p = join(FLOAT, DOUBLE_PALM, { LT = { -10, 0, 0, 0, 0, 0 }, RUL = { 30, 0, 6 }, RLL = { -50, 0, 0 } }) },
 		{ t = 1.1, p = { UT = { -24, 0, 0 } } },
+		{ t = 1.4, p = join(FLOAT, { LT = { 0, 0, 0 }, UT = { 0, 0, 0 }, RUA = { 20, 0, 40 }, RLA = { 20, 0, 0 }, LUA = { 20, 0, -40 }, LLA = { 20, 0, 0 } }) },
 		{ t = 1.6, reset = true, m = { "End" } },
 	},
 }

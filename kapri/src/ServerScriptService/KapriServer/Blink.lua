@@ -120,7 +120,7 @@ function Blink.to(character, cf)
 end
 
 -- Keeps Kapri floating at pos for a moment (midair strikes).
-function Blink.hover(character, pos, duration)
+function Blink.hover(character, pos, duration, responsiveness)
 	local root = character:FindFirstChild("HumanoidRootPart")
 	if not root then
 		return
@@ -134,7 +134,7 @@ function Blink.hover(character, pos, duration)
 	align.Attachment0 = att
 	align.Position = pos
 	align.MaxForce = 1e6
-	align.Responsiveness = 60
+	align.Responsiveness = responsiveness or 60
 	align.Parent = root
 	task.delay(duration, function()
 		att:Destroy()

@@ -58,7 +58,7 @@ Config.AnimationIds = {
 ----------------------------------------------------------------------
 Config.Abilities = {
 	-- Teleportation
-	TeleportDash       = { key = Enum.KeyCode.Q,     anim = "TeleportDash",       cooldown = 1.2, range = 24 },
+	TeleportDash       = { key = Enum.KeyCode.Q,     anim = "TeleportDash",       cooldown = 1.2, range = 0, minDistance = 45, maxDistance = 85 },
 	AirTeleport        = { key = nil,                anim = "AirTeleport",        cooldown = 1.2, range = 16 }, -- Q while airborne
 	BehindTeleport     = { key = Enum.KeyCode.E,     anim = "BehindTeleport",     cooldown = 3,   range = 40 },
 	TeleportStrike     = { key = Enum.KeyCode.R,     anim = "TeleportStrike",     cooldown = 3,   range = 40 },
@@ -68,8 +68,8 @@ Config.Abilities = {
 	-- Telekinesis
 	TKGrab             = { key = Enum.KeyCode.Z,     anim = "TKGrab",             cooldown = 3,   range = 45 },
 	TKSlam             = { key = Enum.KeyCode.One,   anim = "TKSlam",             cooldown = 5,   range = 45 },
-	TKThrow            = { key = Enum.KeyCode.Two,   anim = "TKThrow",            cooldown = 5,   range = 45 },
-	ObjectBarrage      = { key = Enum.KeyCode.Three, anim = "ObjectBarrage",      cooldown = 7,   range = 80 },
+	TKThrow            = { key = Enum.KeyCode.Two,   anim = "TKThrow",            cooldown = 5,   range = 45, liftHeight = 9, throwSpeed = 320, throwLift = 110 },
+	ObjectBarrage      = { key = Enum.KeyCode.Three, anim = "ObjectBarrage",      cooldown = 7,   range = 80, floatHeight = 6 },
 	ForcePush          = { key = Enum.KeyCode.Four,  anim = "ForcePush",          cooldown = 4,   range = 16 },
 	ForceCrush         = { key = Enum.KeyCode.Five,  anim = "ForceCrush",         cooldown = 8,   range = 45 },
 	FloatingCombo      = { key = Enum.KeyCode.Six,   anim = "FloatingCombo",      cooldown = 8,   range = 25 },
@@ -172,6 +172,8 @@ local STAND = { RUL = { 6, 0, 2 }, RLL = { -10, 0, 0 }, RF = { 4, 0, 0 }, LUL = 
 local CROUCH = { RUL = { 35, 0, 4 }, RLL = { -60, 0, 0 }, RF = { 25, 0, 0 }, LUL = { 30, 0, -4 }, LLL = { -55, 0, 0 }, LF = { 25, 0, 0 } }
 local DEEP = { RUL = { 75, 0, 8 }, RLL = { -110, 0, 0 }, RF = { 35, 0, 0 }, LUL = { 22, 0, -25 }, LLL = { -80, 0, 0 }, LF = { 58, 0, 0 } }
 local TUCK = { RUL = { 65, 0, 4 }, RLL = { -100, 0, 0 }, RF = { 20, 0, 0 }, LUL = { 78, 0, -4 }, LLL = { -108, 0, 0 }, LF = { 20, 0, 0 } }
+-- Hanging in the air: one knee drawn up, the other leg loose.
+local FLOAT = { RUL = { 50, 0, 6 }, RLL = { -80, 0, 0 }, RF = { 20, 0, 0 }, LUL = { 12, 0, -6 }, LLL = { -30, 0, 0 }, LF = { 30, 0, 0 } }
 local LUNGE_L = { LUL = { 55, 0, 0 }, LLL = { -45, 0, 0 }, LF = { -5, 0, 0 }, RUL = { -30, 0, 4 }, RLL = { -25, 0, 0 }, RF = { 25, 0, 0 } }
 -- Compact "folding into nothing" pose used on every Vanish frame.
 local VANISH = {
@@ -417,13 +419,14 @@ Data.ObjectBarrage = {
 			LT = { 0, 0, 0, 0, -0.3, 0 }, UT = { -6, 0, 0 }, H = { -10, 0, 0 },
 			RUA = { 15, 0, 30 }, RLA = { 35, 0, 0 }, RH = { -30, 0, 0 }, LUA = { 15, 0, -30 }, LLA = { 35, 0, 0 }, LH = { -30, 0, 0 },
 		}) },
-		{ t = 0.5, m = { "Lift" }, p = join(STAND, {
-			LT = { 0, 0, 0, 0, -0.05, 0 }, UT = { 12, 0, 0 }, H = { 18, 0, 0 },
+		{ t = 0.5, m = { "Lift" }, p = join(FLOAT, {
+			LT = { 0, 0, 0, 0, 0, 0 }, UT = { 12, 0, 0 }, H = { 18, 0, 0 },
 			RUA = { 100, 0, 35 }, RLA = { 15, 0, 0 }, RH = { -10, 0, 0 }, LUA = { 100, 0, -35 }, LLA = { 15, 0, 0 }, LH = { -10, 0, 0 },
 		}) },
 		{ t = 0.85, e = "snap", p = { UT = { 16, 0, 0 }, RUA = { 120, 0, 40 }, LUA = { 120, 0, -40 } } },
-		{ t = 0.98, e = "settle", m = { "Launch" }, p = join(LUNGE_L, DOUBLE_PALM, { LT = { -6, 0, 0, 0, -0.3, 0 } }) },
+		{ t = 0.98, e = "settle", m = { "Launch" }, p = join(FLOAT, DOUBLE_PALM, { LT = { -10, 0, 0, 0, 0, 0 }, RUL = { 30, 0, 6 }, RLL = { -50, 0, 0 } }) },
 		{ t = 1.1, p = { UT = { -24, 0, 0 } } },
+		{ t = 1.4, p = join(FLOAT, { LT = { 0, 0, 0 }, UT = { 0, 0, 0 }, RUA = { 20, 0, 40 }, RLA = { 20, 0, 0 }, LUA = { 20, 0, -40 }, LLA = { 20, 0, 0 } }) },
 		{ t = 1.6, reset = true, m = { "End" } },
 	},
 }
@@ -1883,7 +1886,7 @@ function Blink.to(character, cf)
 end
 
 -- Keeps Kapri floating at pos for a moment (midair strikes).
-function Blink.hover(character, pos, duration)
+function Blink.hover(character, pos, duration, responsiveness)
 	local root = character:FindFirstChild("HumanoidRootPart")
 	if not root then
 		return
@@ -1897,7 +1900,7 @@ function Blink.hover(character, pos, duration)
 	align.Attachment0 = att
 	align.Position = pos
 	align.MaxForce = 1e6
-	align.Responsiveness = 60
+	align.Responsiveness = responsiveness or 60
 	align.Parent = root
 	task.delay(duration, function()
 		att:Destroy()
@@ -2015,8 +2018,11 @@ Abilities.TeleportDash = function(ctx)
 	local tl = Timeline.new("TeleportDash")
 	local dir = flat(ctx.dir or ctx.root.CFrame.LookVector)
 	tl:wait("Vanish")
+	-- a different distance every time, but never a short hop
+	local cfg = Config.Abilities.TeleportDash
+	local distance = cfg.minDistance + math.random() * (cfg.maxDistance - cfg.minDistance)
 	local from = ctx.root.Position
-	local to = Blink.clampPath(ctx.character, from, from + dir * Config.Abilities.TeleportDash.range)
+	local to = Blink.clampPath(ctx.character, from, from + dir * distance)
 	to = Blink.toGround(ctx.character, to)
 	Blink.vanish(ctx.character)
 	tl:wait("Appear")
@@ -2250,17 +2256,20 @@ Abilities.TKThrow = function(ctx)
 	if not target then
 		return false
 	end
+	local cfg = Config.Abilities.TKThrow
 	local tl = Timeline.new("TKThrow")
 	tl:wait("Lift")
-	local hold = liftTarget(ctx, target, 4)
+	-- rip them off the ground and hang them high before the throw
+	local hold = liftTarget(ctx, target, cfg.liftHeight, 26)
 	tl:wait("Throw")
 	local look, right = flat(ctx.root.CFrame.LookVector), flat(ctx.root.CFrame.RightVector)
 	local dir = (look * 0.6 + right).Unit
 	if hold then
-		hold:release(dir * 120 + Vector3.new(0, 30, 0), 1.4)
+		hold:release(dir * cfg.throwSpeed + Vector3.new(0, cfg.throwLift, 0), 3)
 	end
 	fx("TKEnd", target)
 	fx("Shockwave", rootOf(target).Position, dir)
+	fx("Impact", rootOf(target).Position, 1.2)
 	HitService.damage(ctx.character, target, DMG.Throw)
 	tl:finish()
 end
@@ -2270,10 +2279,15 @@ Abilities.ObjectBarrage = function(ctx)
 	local debrisFolder = workspace:FindFirstChild("KapriDebris") or Instance.new("Folder")
 	debrisFolder.Name = "KapriDebris"
 	debrisFolder.Parent = workspace
+	local base = ctx.root.Position
 	tl:wait("Lift")
 	fx("Aura", ctx.character, 1)
+	-- Kapri rises off the ground with the debris and stays up until the volley is gone
+	local def = Library.Get("ObjectBarrage")
+	local floatPos = base + Vector3.new(0, Config.Abilities.ObjectBarrage.floatHeight, 0)
+	Blink.hover(ctx.character, floatPos, def.length - 0.5 + 0.35, 10) -- slow, weightless rise
+	fx("Shockwave", base - Vector3.new(0, 2.5, 0), Vector3.new(0, 1, 0))
 	local rocks = {}
-	local base = ctx.root.Position
 	for i = 1, 5 do
 		local angle = (i / 5) * math.pi * 2
 		local offset = Vector3.new(math.cos(angle) * 5, 0, math.sin(angle) * 5)
