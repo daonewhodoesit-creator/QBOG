@@ -854,6 +854,8 @@ function Abilities.Void.release(ctx, session)
 		end
 		return nil
 	end
+	-- the throw brings it down in front of him
+	hole:setPosition(ctx.root.Position + ctx.root.CFrame.LookVector * (hole.size / 2 + 2) + Vector3.new(0, 1.5, 0))
 	local p = aimPoint() or ctx.aim or (hole.position + ctx.root.CFrame.LookVector * 50)
 	local dir = (p - hole.position)
 	dir = dir.Magnitude > 0.1 and dir.Unit or ctx.root.CFrame.LookVector

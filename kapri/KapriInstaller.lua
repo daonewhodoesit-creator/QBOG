@@ -74,7 +74,7 @@ Config.Abilities = {
 	TKBarrier          = { key = Enum.KeyCode.V,     anim = "BarrierHold",        cooldown = 5,   range = 0, hold = true, maxDuration = 4 },
 	-- hold B to charge a black hole, let go to send it at the enemy
 	VoidCharge         = { key = Enum.KeyCode.B,     anim = "VoidCharge",         cooldown = 8,   range = 120, hold = true,
-		releaseAnim = "VoidRelease", maxCharge = 2.5, autoRelease = 4, minSize = 1.5, maxSize = 7, speed = 85, maxTravel = 160 },
+		releaseAnim = "VoidRelease", maxCharge = 2.5, autoRelease = 4, minSize = 1.5, maxSize = 6, speed = 85, maxTravel = 160 },
 	-- Combined
 	SkyBreaker         = { key = Enum.KeyCode.C,     anim = "SkyBreaker",         cooldown = 12,  range = 40 }, -- Phantom Orbit + Skyward Ambush + Gravity Drop
 	ReversePull        = { key = Enum.KeyCode.H,     anim = "ReversePull",        cooldown = 9,   range = 90, chokeHeight = 9, minHealth = 10 }, -- pull in, float, choke (never kills)
@@ -3156,6 +3156,8 @@ function Abilities.Void.release(ctx, session)
 		end
 		return nil
 	end
+	-- the throw brings it down in front of him
+	hole:setPosition(ctx.root.Position + ctx.root.CFrame.LookVector * (hole.size / 2 + 2) + Vector3.new(0, 1.5, 0))
 	local p = aimPoint() or ctx.aim or (hole.position + ctx.root.CFrame.LookVector * 50)
 	local dir = (p - hole.position)
 	dir = dir.Magnitude > 0.1 and dir.Unit or ctx.root.CFrame.LookVector
@@ -3305,7 +3307,7 @@ function BlackHole.new(position, size)
 	self.model = model
 	self.core = part({ Name = "Core", Shape = Enum.PartType.Ball, Color = Color3.new(0, 0, 0), Material = Enum.Material.SmoothPlastic, Reflectance = 0 })
 	self.horizon = part({ Name = "Horizon", Shape = Enum.PartType.Ball, Color = VIOLET, Material = Enum.Material.ForceField, Transparency = 0 })
-	self.haze = part({ Name = "Haze", Shape = Enum.PartType.Ball, Color = DEEP, Material = Enum.Material.Neon, Transparency = 0.82 })
+	self.haze = part({ Name = "Haze", Shape = Enum.PartType.Ball, Color = Color3.fromRGB(30, 0, 60), Material = Enum.Material.SmoothPlastic, Transparency = 0.55 })
 	self.ringA = part({ Name = "RingA", Shape = Enum.PartType.Cylinder, Color = VIOLET, Material = Enum.Material.Neon, Transparency = 0.25 })
 	self.ringB = part({ Name = "RingB", Shape = Enum.PartType.Cylinder, Color = WHITE, Material = Enum.Material.Neon, Transparency = 0.45 })
 	for _, p in ipairs({ self.haze, self.ringA, self.ringB, self.horizon, self.core }) do
@@ -3348,7 +3350,7 @@ function BlackHole:_layout()
 	self.core.CFrame = cf
 	self.horizon.Size = Vector3.one * s * 1.25
 	self.horizon.CFrame = cf
-	self.haze.Size = Vector3.one * s * 1.9
+	self.haze.Size = Vector3.one * s * 1.7
 	self.haze.CFrame = cf
 	-- cylinders lie along X, so a 90deg roll makes them flat discs
 	self.ringA.Size = Vector3.new(0.08 * s, s * 2.4, s * 2.4)

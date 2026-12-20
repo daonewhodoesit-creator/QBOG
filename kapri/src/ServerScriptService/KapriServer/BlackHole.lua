@@ -45,7 +45,7 @@ function BlackHole.new(position, size)
 	self.model = model
 	self.core = part({ Name = "Core", Shape = Enum.PartType.Ball, Color = Color3.new(0, 0, 0), Material = Enum.Material.SmoothPlastic, Reflectance = 0 })
 	self.horizon = part({ Name = "Horizon", Shape = Enum.PartType.Ball, Color = VIOLET, Material = Enum.Material.ForceField, Transparency = 0 })
-	self.haze = part({ Name = "Haze", Shape = Enum.PartType.Ball, Color = DEEP, Material = Enum.Material.Neon, Transparency = 0.82 })
+	self.haze = part({ Name = "Haze", Shape = Enum.PartType.Ball, Color = Color3.fromRGB(30, 0, 60), Material = Enum.Material.SmoothPlastic, Transparency = 0.55 })
 	self.ringA = part({ Name = "RingA", Shape = Enum.PartType.Cylinder, Color = VIOLET, Material = Enum.Material.Neon, Transparency = 0.25 })
 	self.ringB = part({ Name = "RingB", Shape = Enum.PartType.Cylinder, Color = WHITE, Material = Enum.Material.Neon, Transparency = 0.45 })
 	for _, p in ipairs({ self.haze, self.ringA, self.ringB, self.horizon, self.core }) do
@@ -88,7 +88,7 @@ function BlackHole:_layout()
 	self.core.CFrame = cf
 	self.horizon.Size = Vector3.one * s * 1.25
 	self.horizon.CFrame = cf
-	self.haze.Size = Vector3.one * s * 1.9
+	self.haze.Size = Vector3.one * s * 1.7
 	self.haze.CFrame = cf
 	-- cylinders lie along X, so a 90deg roll makes them flat discs
 	self.ringA.Size = Vector3.new(0.08 * s, s * 2.4, s * 2.4)
