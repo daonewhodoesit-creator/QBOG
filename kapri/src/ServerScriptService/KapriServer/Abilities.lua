@@ -173,59 +173,35 @@ Abilities.TeleportStrike = function(ctx)
 	tl:finish()
 end
 
-Abilities.RapidTeleportCombo = function(ctx)
+-- PHANTOM EXECUTION: five blink strikes on a pinned enemy, then a long
+-- invisible pause and a finishing drop from above.
+Abilities.PhantomExecution = function(ctx)
 	local target = requireTarget(ctx)
 	if not target then
 		return false
 	end
-	local tl = Timeline.new("RapidTeleportCombo")
+	local tl = Timeline.new("PhantomExecution")
 	local tr = rootOf(target)
 	local center = tr.Position + Vector3.new(0, 1, 0)
 	local hold = Telekinesis.hold(target, center, 40) -- pinned in place by the pressure
-	fx("TKHold", target, 1.6)
+	fx("TKHold", target, 2.1)
 	local baseDir = flat(tr.Position - ctx.root.Position)
-	local angles = { 0, 100, 200, 280, 40 }
-	for _, a in ipairs(angles) do
+	for _, a in ipairs({ 0, 100, 200, 280, 40 }) do
 		tl:wait("Vanish")
 		Blink.vanish(ctx.character)
 		tl:wait("Appear")
-		local dir = (CFrame.Angles(0, math.rad(a), 0) * baseDir)
+		local dir = CFrame.Angles(0, math.rad(a), 0) * baseDir
 		local spot = Blink.toGround(ctx.character, center - dir * 3.2)
 		Blink.appear(ctx.character, Blink.facing(spot, center))
 		tl:wait("Hit")
-		hit(ctx, target, DMG.RapidHit, nil, nil, 0.8)
+		hit(ctx, target, DMG.PhantomHit, nil, nil, 0.8)
 		if hold then
 			hold:moveTo(center + dir * 0.6)
 		end
 	end
+	-- the pause: Kapri is simply gone
 	tl:wait("Vanish")
-	Blink.vanish(ctx.character)
-	tl:wait("Appear")
-	local above = center + Vector3.new(0, 5, 0) - baseDir * 1.5
-	Blink.appear(ctx.character, Blink.facing(above, center))
-	Blink.hover(ctx.character, above, 0.12)
-	tl:wait("Final")
-	if hold then
-		hold:release(Vector3.new(0, -120, 0), 1.2)
-	end
-	fx("TKEnd", target)
-	if hit(ctx, target, DMG.RapidFinal, nil, nil, 1.4) then
-		fx("GroundImpact", groundBelow(ctx, center), 0.8)
-	end
-	tl:finish()
-end
-
-Abilities.TeleportExecution = function(ctx)
-	local target = requireTarget(ctx)
-	if not target then
-		return false
-	end
-	local tl = Timeline.new("TeleportExecution")
-	local tr = rootOf(target)
-	local hold = Telekinesis.hold(target, tr.Position, 25) -- frozen in fear
-	fx("TKHold", target, 1.4)
-	tl:wait("Vanish")
-	Blink.vanish(ctx.character, true) -- body hidden during the pause
+	Blink.vanish(ctx.character, true)
 	tl:wait("Appear")
 	tr = rootOf(target)
 	if not tr then
@@ -240,9 +216,10 @@ Abilities.TeleportExecution = function(ctx)
 		hold:release(Vector3.new(0, -160, 0) + flat(tr.Position - above) * 20, 1.6)
 	end
 	fx("TKEnd", target)
-	if hit(ctx, target, DMG.Execution, nil, nil, 1.8) then
+	if hit(ctx, target, DMG.PhantomFinal, nil, nil, 1.8) then
+		local ground = groundBelow(ctx, tr.Position)
 		task.delay(0.1, function()
-			fx("GroundImpact", groundBelow(ctx, tr.Position), 1.4)
+			fx("GroundImpact", ground, 1.4)
 		end)
 	end
 	tl:finish()
@@ -573,39 +550,13 @@ end
 ----------------------------------------------------------------------
 -- COMBINED
 ----------------------------------------------------------------------
-Abilities.GravityDrop = function(ctx)
+-- SKYBREAKER: fling up, blink behind for a midair roundhouse, blink above, spike down.
+Abilities.SkyBreaker = function(ctx)
 	local target = requireTarget(ctx)
 	if not target then
 		return false
 	end
-	local tl = Timeline.new("GravityDrop")
-	tl:wait("Lift")
-	local hold = liftTarget(ctx, target, 10, 16)
-	tl:wait("Vanish")
-	Blink.vanish(ctx.character)
-	tl:wait("Appear")
-	local tp = rootOf(target).Position
-	local above = tp + Vector3.new(0, 5, 0) + flat(tp - ctx.root.Position) * -1.5
-	Blink.appear(ctx.character, Blink.facing(above, tp))
-	Blink.hover(ctx.character, above, 0.18)
-	tl:wait("Slam")
-	if hold then
-		hold:release(Vector3.new(0, -210, 0), 1.6)
-	end
-	fx("TKEnd", target)
-	task.wait(0.12)
-	if HitService.damage(ctx.character, target, DMG.GravityDrop) then
-		fx("GroundImpact", groundBelow(ctx, tp), 1.5)
-	end
-	tl:finish()
-end
-
-Abilities.SkywardAmbush = function(ctx)
-	local target = requireTarget(ctx)
-	if not target then
-		return false
-	end
-	local tl = Timeline.new("SkywardAmbush")
+	local tl = Timeline.new("SkyBreaker")
 	local look = flat(ctx.root.CFrame.LookVector)
 	tl:wait("Launch")
 	local hold = liftTarget(ctx, target, 13, 35)
@@ -616,13 +567,28 @@ Abilities.SkywardAmbush = function(ctx)
 	local tp = rootOf(target).Position
 	local spot = tp + look * 3.5
 	Blink.appear(ctx.character, Blink.facing(spot, tp))
-	Blink.hover(ctx.character, spot, 0.35)
+	Blink.hover(ctx.character, spot, 0.25)
 	tl:wait("Hit")
+	hit(ctx, target, DMG.SkyKick, nil, nil, 1.3)
 	if hold then
-		hold:release(-look * 120 + Vector3.new(0, -35, 0), 1.4)
+		hold:moveTo(tp - look * 2 + Vector3.new(0, 2, 0), 40) -- the kick knocks them back and up
+	end
+	tl:wait("Vanish")
+	Blink.vanish(ctx.character)
+	tl:wait("Appear")
+	tp = rootOf(target).Position
+	local above = tp + Vector3.new(0, 5, 0) + look * 1.5
+	Blink.appear(ctx.character, Blink.facing(above, tp))
+	Blink.hover(ctx.character, above, 0.18)
+	tl:wait("Slam")
+	if hold then
+		hold:release(Vector3.new(0, -210, 0), 1.6)
 	end
 	fx("TKEnd", target)
-	hit(ctx, target, DMG.SkywardKick, nil, nil, 1.5)
+	task.wait(0.12)
+	if HitService.damage(ctx.character, target, DMG.SkySlam) then
+		fx("GroundImpact", groundBelow(ctx, tp), 1.5)
+	end
 	tl:finish()
 end
 

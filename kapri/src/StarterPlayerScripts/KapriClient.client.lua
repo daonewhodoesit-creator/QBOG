@@ -11,6 +11,7 @@ local Config = require(Kapri:WaitForChild("Config"))
 local Library = require(Kapri:WaitForChild("AnimationLibrary"))
 local AnimationController = require(Kapri:WaitForChild("AnimationController"))
 local Effects = require(Kapri:WaitForChild("Effects"))
+require(Kapri:WaitForChild("PowerAuraFX")).start()
 local Remotes = Kapri:WaitForChild("Remotes")
 local AbilityRemote = Remotes:WaitForChild("Ability")
 local EffectRemote = Remotes:WaitForChild("Effect")
@@ -205,9 +206,9 @@ end
 -- Keybind HUD (handy while testing; delete when you have real UI)
 ----------------------------------------------------------------------
 local ORDER = {
-	{ "Teleport", { "TeleportDash", "BehindTeleport", "TeleportStrike", "RapidTeleportCombo", "TeleportExecution", "VoidRend" } },
+	{ "Teleport", { "TeleportDash", "BehindTeleport", "TeleportStrike", "PhantomExecution", "VoidRend" } },
 	{ "Telekinesis", { "TKGrab", "TKSlam", "TKThrow", "ObjectBarrage", "ForcePush", "ForceCrush", "FloatingCombo", "TKBarrier" } },
-	{ "Combined", { "GravityDrop", "SkywardAmbush", "PhantomOrbit", "ReversePull", "Singularity" } },
+	{ "Combined", { "SkyBreaker", "PhantomOrbit", "ReversePull", "Singularity" } },
 }
 local function keyText(key)
 	local names = { One = "1", Two = "2", Three = "3", Four = "4", Five = "5", Six = "6" }

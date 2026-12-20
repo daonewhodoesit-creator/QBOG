@@ -14,15 +14,16 @@ abilities that are timed off markers inside the animations.
 | `ReplicatedStorage.Kapri.AnimationController` | ModuleScript | Loads tracks on the Animator, one action slot, fades, priorities |
 | `ReplicatedStorage.Kapri.Effects` | ModuleScript | All VFX (blinks, afterimages, aura, shockwaves, crush, barrier, explosion, camera shake) |
 | `ReplicatedStorage.Kapri.Remotes.Ability` / `.Effect` | RemoteEvents | Client → server requests / server → clients effects |
-| `ServerScriptService.KapriServer` | Script | Cooldowns, validation, target picking, barrier and counter defenses |
+| `ServerScriptService.KapriServer` | Script | Cooldowns, validation, target picking, barrier defense |
 | `ServerScriptService.KapriServer.Abilities` | ModuleScript | What every move does, step by step, waiting on animation markers |
 | `ServerScriptService.KapriServer.Blink` | ModuleScript | Teleport movement (safe ground spots, vanish/appear, hide, hover) |
 | `ServerScriptService.KapriServer.Telekinesis` | ModuleScript | Suspending, moving and throwing bodies (AlignPosition) |
 | `ServerScriptService.KapriServer.HitService` | ModuleScript | Hit detection and damage only |
-| `ServerScriptService.KapriServer.PowerAura` | ModuleScript | Power that builds with every ability: purple aura, glow and deep-purple eyes (tune in `Config.Power`) |
+| `ServerScriptService.KapriServer.PowerAura` | ModuleScript | Power that builds with every ability and fades at rest (tune in `Config.Power`) |
+| `ReplicatedStorage.Kapri.PowerAuraFX` | ModuleScript | Draws the power aura: white-violet arcs whipping around him, sparks, glow |
 | `ServerScriptService.KapriTrainingDummies` | Script | Test dummies (delete when you have real enemies) |
 | `StarterPlayer.StarterPlayerScripts.KapriClient` | LocalScript | Input, plays animations instantly, plays effects, keybind HUD |
-| `ServerStorage.KapriAnimations` | KeyframeSequences | The 21 animations, ready to upload |
+| `ServerStorage.KapriAnimations` | KeyframeSequences | The 18 animations, ready to upload |
 
 Animation, hit detection and damage are separate: the client only plays
 animations and effects, `HitService` only finds and damages targets, and
@@ -45,10 +46,10 @@ The red **Sparring Dummy** walks up and punches, so you can test Barrier.
 | E | Behind-the-Back Teleport | 1 | Telekinetic Slam |
 | R | Teleport Strike | 2 | Telekinetic Throw |
 | F | Void Rend: blink them to you, explosive punch, catch them in the sky, crush | 3 | Object Manipulation (rock barrage) |
-| T | Rapid Teleport Combo | 4 | Force Push |
-| X | Teleport Execution | 5 | Force Crush |
-| C | Gravity Drop (lift, blink above, slam) | 6 | Floating Combo |
-| V | Skyward Ambush (throw up, blink behind, midair kick) | B (hold) | Telekinetic Barrier |
+| X | Phantom Execution: 5 blink strikes, vanish, finishing drop from above | 4 | Force Push |
+| | | 5 | Force Crush |
+| C | Skybreaker: fling up, midair roundhouse, blink above, spike down | 6 | Floating Combo |
+| | | B (hold) | Telekinetic Barrier |
 | G | Phantom Orbit (blink around a suspended enemy) | H | Reverse Pull (pull in, blink behind, launch) |
 | Y | Singularity (lift everyone, blink between, explode) | | |
 

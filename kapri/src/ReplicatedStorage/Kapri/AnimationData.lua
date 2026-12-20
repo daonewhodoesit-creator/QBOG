@@ -157,7 +157,8 @@ Data.TeleportStrike = {
 	},
 }
 
--- Five blinks from five angles, then a falling chop.
+-- PHANTOM EXECUTION (X): five blinks from five angles while the enemy is pinned,
+-- then Kapri steps back, raises one hand, vanishes completely... and drops out of the sky.
 do
 	local kfs = { { t = 0, reset = true, e = "snap" }, { t = 0.08, e = "linear", p = join(CROUCH, VANISH, { LT = { 0, 0, 0, 0, -0.35, 0 } }) } }
 	local strikes = { JAB, HOOK, KNEE, BACKFIST, DOUBLE_PALM }
@@ -169,41 +170,23 @@ do
 		table.insert(kfs, { t = s + 0.09, e = "settle", m = { "Hit" }, p = strike })
 		s += 0.2
 	end
-	-- s == 1.1
-	table.insert(kfs, { t = s, e = "linear", m = { "Vanish" }, p = VANISH })
-	table.insert(kfs, { t = s + 0.07, e = "snap", m = { "Appear" }, p = join(TUCK, {
-		LT = { 0, 0, 0 }, UT = { 10, 0, 0 }, H = { 10, 0, 0 },
-		RUA = { 172, 0, 0 }, RLA = { 10, 0, 0 }, LUA = { 40, 0, -40 }, LLA = { 50, 0, 0 },
+	-- s == 1.1: calm step back, one hand rises
+	table.insert(kfs, { t = 1.1, e = "settle", p = join(STANCE, { UT = { 4, 0, 0 }, H = { -20, 0, 0 }, RUA = { 60, 0, 10 }, RLA = { 40, 0, 0 } }) })
+	table.insert(kfs, { t = 1.35, e = "snap", p = { RUA = { 165, 0, 5 }, RLA = { 10, 0, 0 }, RH = { 0, 0, 0 } } })
+	table.insert(kfs, { t = 1.42, e = "hold", m = { "Vanish" }, p = VANISH })
+	-- (body hidden by the server during the pause)
+	table.insert(kfs, { t = 1.95, e = "snap", m = { "Appear" }, p = join(TUCK, {
+		LT = { 0, 0, 0 }, UT = { 12, 0, 0 }, H = { 10, 0, 0 },
+		RUA = { 170, 0, 8 }, RLA = { 15, 0, 0 }, LUA = { 170, 0, -8 }, LLA = { 15, 0, 0 },
 	}) })
-	table.insert(kfs, { t = s + 0.17, e = "settle", m = { "Final" }, p = join(DEEP, {
-		LT = { -12, 0, 0, 0, -0.9, 0 }, UT = { -35, 0, 0 }, H = { 15, 0, 0 },
-		RUA = { 40, 0, 0 }, RLA = { 0, 0, 0 }, RH = { -10, 0, 0 }, LUA = { -40, 0, -30 }, LLA = { 30, 0, 0 },
+	table.insert(kfs, { t = 2.07, e = "settle", m = { "Final" }, p = join(DEEP, {
+		LT = { -15, 0, 0, 0, -1.0, 0 }, UT = { -40, 0, 0 }, H = { 20, 0, 0 },
+		RUA = { 50, 0, 15 }, RLA = { 0, 0, 0 }, LUA = { 50, 0, -15 }, LLA = { 0, 0, 0 },
 	}) })
-	table.insert(kfs, { t = s + 0.4, p = { UT = { -30, 0, 0 } } })
-	table.insert(kfs, { t = s + 0.7, reset = true, m = { "End" } })
-	Data.RapidTeleportCombo = { priority = "Action2", fadeIn = 0.05, fadeOut = 0.3, keyframes = kfs }
+	table.insert(kfs, { t = 2.35, p = { UT = { -36, 0, 0 }, H = { 10, 0, 0 } } })
+	table.insert(kfs, { t = 2.8, reset = true, m = { "End" } })
+	Data.PhantomExecution = { priority = "Action2", fadeIn = 0.05, fadeOut = 0.35, keyframes = kfs }
 end
-
-Data.TeleportExecution = {
-	priority = "Action2", fadeIn = 0.15, fadeOut = 0.35,
-	keyframes = {
-		{ t = 0, reset = true },
-		-- slow, deliberate: hand rises, head bows. He doesn't rush.
-		{ t = 0.3, e = "snap", p = { UT = { 4, 0, 0 }, H = { -20, 0, 0 }, RUA = { 165, 0, 5 }, RLA = { 10, 0, 0 }, RH = { 0, 0, 0 } } },
-		{ t = 0.36, e = "hold", m = { "Vanish" }, p = VANISH },
-		-- (body hidden by the server during the pause)
-		{ t = 0.9, e = "snap", m = { "Appear" }, p = join(TUCK, {
-			LT = { 0, 0, 0 }, UT = { 12, 0, 0 }, H = { 10, 0, 0 },
-			RUA = { 170, 0, 8 }, RLA = { 15, 0, 0 }, LUA = { 170, 0, -8 }, LLA = { 15, 0, 0 },
-		}) },
-		{ t = 1.02, e = "settle", m = { "Final" }, p = join(DEEP, {
-			LT = { -15, 0, 0, 0, -1.0, 0 }, UT = { -40, 0, 0 }, H = { 20, 0, 0 },
-			RUA = { 50, 0, 15 }, RLA = { 0, 0, 0 }, LUA = { 50, 0, -15 }, LLA = { 0, 0, 0 },
-		}) },
-		{ t = 1.3, p = { UT = { -36, 0, 0 }, H = { 10, 0, 0 } } },
-		{ t = 1.75, reset = true, m = { "End" } },
-	},
-}
 
 ----------------------------------------------------------------------
 -- TELEKINESIS
@@ -389,29 +372,9 @@ Data.VoidRend = {
 ----------------------------------------------------------------------
 -- COMBINED
 ----------------------------------------------------------------------
-Data.GravityDrop = {
-	priority = "Action2", fadeIn = 0.06, fadeOut = 0.3,
-	keyframes = {
-		{ t = 0, reset = true, e = "settle" },
-		{ t = 0.2, m = { "Lift" }, p = TK_HOLD },
-		{ t = 0.45, e = "snap", p = { UT = { 12, 15, 0 }, H = { 22, -10, 0 }, RUA = { 165, 0, 0 } } },
-		{ t = 0.5, e = "linear", m = { "Vanish" }, p = VANISH },
-		{ t = 0.58, e = "snap", m = { "Appear" }, p = join(TUCK, {
-			LT = { 0, 0, 0 }, UT = { 14, 0, 0 }, H = { -20, 0, 0 },
-			RUA = { 170, 0, 8 }, RLA = { 10, 0, 0 }, LUA = { 170, 0, -8 }, LLA = { 10, 0, 0 },
-		}) },
-		{ t = 0.72, e = "settle", m = { "Slam" }, p = {
-			LT = { -10, 0, 0 }, UT = { -40, 0, 0 }, H = { -10, 0, 0 },
-			RUA = { 30, 0, 15 }, RLA = { 0, 0, 0 }, LUA = { 30, 0, -15 }, LLA = { 0, 0, 0 },
-			RUL = { -10, 0, 4 }, RLL = { -5, 0, 0 }, LUL = { 20, 0, -4 }, LLL = { -20, 0, 0 },
-		} },
-		{ t = 0.95, p = { UT = { -20, 0, 0 }, RUA = { 30, 0, 40 }, LUA = { 30, 0, -40 } } },
-		{ t = 1.2, e = "settle", p = join(DEEP, { LT = { -8, 0, 0, 0, -0.8, 0 }, UT = { -20, 0, 0 }, H = { 15, 0, 0 } }) },
-		{ t = 1.6, reset = true, m = { "End" } },
-	},
-}
-
-Data.SkywardAmbush = {
+-- SKYBREAKER (C): fling them skyward, blink behind for a midair roundhouse,
+-- blink above them and spike them into the ground.
+Data.SkyBreaker = {
 	priority = "Action2", fadeIn = 0.06, fadeOut = 0.3,
 	keyframes = {
 		{ t = 0, reset = true, e = "snap" },
@@ -426,8 +389,20 @@ Data.SkywardAmbush = {
 			RUA = { 20, 0, 60 }, RLA = { 30, 0, 0 }, LUA = { 20, 0, -60 }, LLA = { 30, 0, 0 },
 		} },
 		{ t = 0.6, e = "settle", m = { "Hit" }, p = { LT = { 0, -80, 0 }, UT = { -5, 10, 20 }, H = { 0, 70, 0 }, RUL = { 30, 0, 85 }, RLL = { -5, 0, 0 } } },
-		{ t = 0.9, p = join(TUCK, { LT = { 0, -20, 0 }, UT = { 0, 0, 0 }, H = { 0, 0, 0 }, RUA = { 30, 0, 45 }, LUA = { 30, 0, -45 } }) },
-		{ t = 1.4, reset = true, m = { "End" } },
+		{ t = 0.72, e = "linear", m = { "Vanish" }, p = join(VANISH, { LT = { 0, 0, 0 } }) },
+		-- above them now, both hands raised
+		{ t = 0.8, e = "snap", m = { "Appear" }, p = join(TUCK, {
+			LT = { 0, 0, 0 }, UT = { 14, 0, 0 }, H = { -20, 0, 0 },
+			RUA = { 170, 0, 8 }, RLA = { 10, 0, 0 }, LUA = { 170, 0, -8 }, LLA = { 10, 0, 0 },
+		}) },
+		{ t = 0.94, e = "settle", m = { "Slam" }, p = {
+			LT = { -10, 0, 0 }, UT = { -40, 0, 0 }, H = { -10, 0, 0 },
+			RUA = { 30, 0, 15 }, RLA = { 0, 0, 0 }, LUA = { 30, 0, -15 }, LLA = { 0, 0, 0 },
+			RUL = { -10, 0, 4 }, RLL = { -5, 0, 0 }, LUL = { 20, 0, -4 }, LLL = { -20, 0, 0 },
+		} },
+		{ t = 1.17, p = { UT = { -20, 0, 0 }, RUA = { 30, 0, 40 }, LUA = { 30, 0, -40 } } },
+		{ t = 1.42, e = "settle", p = join(DEEP, { LT = { -8, 0, 0, 0, -0.8, 0 }, UT = { -20, 0, 0 }, H = { 15, 0, 0 } }) },
+		{ t = 1.85, reset = true, m = { "End" } },
 	},
 }
 

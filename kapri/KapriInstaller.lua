@@ -35,8 +35,7 @@ Config.AnimationIds = {
 	BehindTeleport     = "", -- PLACEHOLDER
 	TeleportStrike     = "", -- PLACEHOLDER
 	VoidRend           = "", -- PLACEHOLDER
-	RapidTeleportCombo = "", -- PLACEHOLDER
-	TeleportExecution  = "", -- PLACEHOLDER
+	PhantomExecution   = "", -- PLACEHOLDER
 	TKGrab             = "", -- PLACEHOLDER
 	TKSlam             = "", -- PLACEHOLDER
 	TKThrow            = "", -- PLACEHOLDER
@@ -45,8 +44,7 @@ Config.AnimationIds = {
 	ForceCrush         = "", -- PLACEHOLDER
 	FloatingCombo      = "", -- PLACEHOLDER
 	BarrierHold        = "", -- PLACEHOLDER
-	GravityDrop        = "", -- PLACEHOLDER
-	SkywardAmbush      = "", -- PLACEHOLDER
+	SkyBreaker         = "", -- PLACEHOLDER
 	PhantomOrbit       = "", -- PLACEHOLDER
 	ReversePull        = "", -- PLACEHOLDER
 	Singularity        = "", -- PLACEHOLDER
@@ -62,8 +60,7 @@ Config.Abilities = {
 	BehindTeleport     = { key = Enum.KeyCode.E,     anim = "BehindTeleport",     cooldown = 3,   range = 40 },
 	TeleportStrike     = { key = Enum.KeyCode.R,     anim = "TeleportStrike",     cooldown = 3,   range = 40 },
 	VoidRend           = { key = Enum.KeyCode.F,     anim = "VoidRend",           cooldown = 15,  range = 45, launchHeight = 24 }, -- finisher
-	RapidTeleportCombo = { key = Enum.KeyCode.T,     anim = "RapidTeleportCombo", cooldown = 8,   range = 30 },
-	TeleportExecution  = { key = Enum.KeyCode.X,     anim = "TeleportExecution",  cooldown = 12,  range = 40 },
+	PhantomExecution   = { key = Enum.KeyCode.X,     anim = "PhantomExecution",   cooldown = 12,  range = 40 }, -- Rapid Combo + Execution
 	-- Telekinesis
 	TKGrab             = { key = Enum.KeyCode.Z,     anim = "TKGrab",             cooldown = 3,   range = 45 },
 	TKSlam             = { key = Enum.KeyCode.One,   anim = "TKSlam",             cooldown = 5,   range = 45 },
@@ -74,8 +71,7 @@ Config.Abilities = {
 	FloatingCombo      = { key = Enum.KeyCode.Six,   anim = "FloatingCombo",      cooldown = 8,   range = 25 },
 	TKBarrier          = { key = Enum.KeyCode.B,     anim = "BarrierHold",        cooldown = 5,   range = 0, hold = true, maxDuration = 4 },
 	-- Combined
-	GravityDrop        = { key = Enum.KeyCode.C,     anim = "GravityDrop",        cooldown = 9,   range = 40 },
-	SkywardAmbush      = { key = Enum.KeyCode.V,     anim = "SkywardAmbush",      cooldown = 9,   range = 25 },
+	SkyBreaker         = { key = Enum.KeyCode.C,     anim = "SkyBreaker",         cooldown = 10,  range = 40 }, -- Skyward Ambush + Gravity Drop
 	PhantomOrbit       = { key = Enum.KeyCode.G,     anim = "PhantomOrbit",       cooldown = 10,  range = 40 },
 	ReversePull        = { key = Enum.KeyCode.H,     anim = "ReversePull",        cooldown = 8,   range = 45 },
 	Singularity        = { key = Enum.KeyCode.Y,     anim = "Singularity",        cooldown = 20,  range = 30 },
@@ -89,9 +85,8 @@ Config.Damage = {
 	TeleportStrike = 16,
 	VoidPunch      = 25,
 	VoidDestroy    = math.huge, -- the final crush destroys the body outright
-	RapidHit       = 5,
-	RapidFinal     = 14,
-	Execution      = 40,
+	PhantomHit     = 5,
+	PhantomFinal   = 40,
 	GrabDrop       = 6,
 	Slam           = 22,
 	Throw          = 15,
@@ -100,8 +95,8 @@ Config.Damage = {
 	Crush          = 30,
 	FloatHit       = 6,
 	FloatLaunch    = 12,
-	GravityDrop    = 28,
-	SkywardKick    = 22,
+	SkyKick        = 15,
+	SkySlam        = 28,
 	OrbitHit       = 5,
 	OrbitCrush     = 20,
 	ReverseLaunch  = 20,
@@ -114,19 +109,17 @@ Config.CastWalkSpeed = 4
 Config.NormalWalkSpeed = 16
 
 -- Power aura: every ability builds power (0 to 1); it fades when Kapri rests.
--- More power = bigger purple aura and darker, brighter glowing eyes.
+-- More power = more white-violet arcs whipping around him, more sparks, brighter glow.
 Config.Power = {
 	Gain = {
 		Default = 0.08,
 		TeleportDash = 0.025, AirTeleport = 0.025, -- spammable, so small
 		TKBarrier = 0.05,
-		TeleportExecution = 0.18, VoidRend = 0.25, Singularity = 0.25,
+		PhantomExecution = 0.18, VoidRend = 0.25, Singularity = 0.25,
 	},
 	DecayDelay = 6,        -- seconds without an ability before it starts fading
 	DecayPerSecond = 0.04, -- full to empty in about 25 seconds
-	MaxAuraRate = 70,      -- particles per second per body part at full power
-	EyeColorLow = Color3.fromRGB(170, 110, 255),
-	EyeColorHigh = Color3.fromRGB(38, 0, 75), -- deep dark purple
+	MaxSparkRate = 40,     -- sparks per second at full power
 }
 
 -- Visual theme
@@ -297,7 +290,8 @@ Data.TeleportStrike = {
 	},
 }
 
--- Five blinks from five angles, then a falling chop.
+-- PHANTOM EXECUTION (X): five blinks from five angles while the enemy is pinned,
+-- then Kapri steps back, raises one hand, vanishes completely... and drops out of the sky.
 do
 	local kfs = { { t = 0, reset = true, e = "snap" }, { t = 0.08, e = "linear", p = join(CROUCH, VANISH, { LT = { 0, 0, 0, 0, -0.35, 0 } }) } }
 	local strikes = { JAB, HOOK, KNEE, BACKFIST, DOUBLE_PALM }
@@ -309,41 +303,23 @@ do
 		table.insert(kfs, { t = s + 0.09, e = "settle", m = { "Hit" }, p = strike })
 		s += 0.2
 	end
-	-- s == 1.1
-	table.insert(kfs, { t = s, e = "linear", m = { "Vanish" }, p = VANISH })
-	table.insert(kfs, { t = s + 0.07, e = "snap", m = { "Appear" }, p = join(TUCK, {
-		LT = { 0, 0, 0 }, UT = { 10, 0, 0 }, H = { 10, 0, 0 },
-		RUA = { 172, 0, 0 }, RLA = { 10, 0, 0 }, LUA = { 40, 0, -40 }, LLA = { 50, 0, 0 },
+	-- s == 1.1: calm step back, one hand rises
+	table.insert(kfs, { t = 1.1, e = "settle", p = join(STANCE, { UT = { 4, 0, 0 }, H = { -20, 0, 0 }, RUA = { 60, 0, 10 }, RLA = { 40, 0, 0 } }) })
+	table.insert(kfs, { t = 1.35, e = "snap", p = { RUA = { 165, 0, 5 }, RLA = { 10, 0, 0 }, RH = { 0, 0, 0 } } })
+	table.insert(kfs, { t = 1.42, e = "hold", m = { "Vanish" }, p = VANISH })
+	-- (body hidden by the server during the pause)
+	table.insert(kfs, { t = 1.95, e = "snap", m = { "Appear" }, p = join(TUCK, {
+		LT = { 0, 0, 0 }, UT = { 12, 0, 0 }, H = { 10, 0, 0 },
+		RUA = { 170, 0, 8 }, RLA = { 15, 0, 0 }, LUA = { 170, 0, -8 }, LLA = { 15, 0, 0 },
 	}) })
-	table.insert(kfs, { t = s + 0.17, e = "settle", m = { "Final" }, p = join(DEEP, {
-		LT = { -12, 0, 0, 0, -0.9, 0 }, UT = { -35, 0, 0 }, H = { 15, 0, 0 },
-		RUA = { 40, 0, 0 }, RLA = { 0, 0, 0 }, RH = { -10, 0, 0 }, LUA = { -40, 0, -30 }, LLA = { 30, 0, 0 },
+	table.insert(kfs, { t = 2.07, e = "settle", m = { "Final" }, p = join(DEEP, {
+		LT = { -15, 0, 0, 0, -1.0, 0 }, UT = { -40, 0, 0 }, H = { 20, 0, 0 },
+		RUA = { 50, 0, 15 }, RLA = { 0, 0, 0 }, LUA = { 50, 0, -15 }, LLA = { 0, 0, 0 },
 	}) })
-	table.insert(kfs, { t = s + 0.4, p = { UT = { -30, 0, 0 } } })
-	table.insert(kfs, { t = s + 0.7, reset = true, m = { "End" } })
-	Data.RapidTeleportCombo = { priority = "Action2", fadeIn = 0.05, fadeOut = 0.3, keyframes = kfs }
+	table.insert(kfs, { t = 2.35, p = { UT = { -36, 0, 0 }, H = { 10, 0, 0 } } })
+	table.insert(kfs, { t = 2.8, reset = true, m = { "End" } })
+	Data.PhantomExecution = { priority = "Action2", fadeIn = 0.05, fadeOut = 0.35, keyframes = kfs }
 end
-
-Data.TeleportExecution = {
-	priority = "Action2", fadeIn = 0.15, fadeOut = 0.35,
-	keyframes = {
-		{ t = 0, reset = true },
-		-- slow, deliberate: hand rises, head bows. He doesn't rush.
-		{ t = 0.3, e = "snap", p = { UT = { 4, 0, 0 }, H = { -20, 0, 0 }, RUA = { 165, 0, 5 }, RLA = { 10, 0, 0 }, RH = { 0, 0, 0 } } },
-		{ t = 0.36, e = "hold", m = { "Vanish" }, p = VANISH },
-		-- (body hidden by the server during the pause)
-		{ t = 0.9, e = "snap", m = { "Appear" }, p = join(TUCK, {
-			LT = { 0, 0, 0 }, UT = { 12, 0, 0 }, H = { 10, 0, 0 },
-			RUA = { 170, 0, 8 }, RLA = { 15, 0, 0 }, LUA = { 170, 0, -8 }, LLA = { 15, 0, 0 },
-		}) },
-		{ t = 1.02, e = "settle", m = { "Final" }, p = join(DEEP, {
-			LT = { -15, 0, 0, 0, -1.0, 0 }, UT = { -40, 0, 0 }, H = { 20, 0, 0 },
-			RUA = { 50, 0, 15 }, RLA = { 0, 0, 0 }, LUA = { 50, 0, -15 }, LLA = { 0, 0, 0 },
-		}) },
-		{ t = 1.3, p = { UT = { -36, 0, 0 }, H = { 10, 0, 0 } } },
-		{ t = 1.75, reset = true, m = { "End" } },
-	},
-}
 
 ----------------------------------------------------------------------
 -- TELEKINESIS
@@ -529,29 +505,9 @@ Data.VoidRend = {
 ----------------------------------------------------------------------
 -- COMBINED
 ----------------------------------------------------------------------
-Data.GravityDrop = {
-	priority = "Action2", fadeIn = 0.06, fadeOut = 0.3,
-	keyframes = {
-		{ t = 0, reset = true, e = "settle" },
-		{ t = 0.2, m = { "Lift" }, p = TK_HOLD },
-		{ t = 0.45, e = "snap", p = { UT = { 12, 15, 0 }, H = { 22, -10, 0 }, RUA = { 165, 0, 0 } } },
-		{ t = 0.5, e = "linear", m = { "Vanish" }, p = VANISH },
-		{ t = 0.58, e = "snap", m = { "Appear" }, p = join(TUCK, {
-			LT = { 0, 0, 0 }, UT = { 14, 0, 0 }, H = { -20, 0, 0 },
-			RUA = { 170, 0, 8 }, RLA = { 10, 0, 0 }, LUA = { 170, 0, -8 }, LLA = { 10, 0, 0 },
-		}) },
-		{ t = 0.72, e = "settle", m = { "Slam" }, p = {
-			LT = { -10, 0, 0 }, UT = { -40, 0, 0 }, H = { -10, 0, 0 },
-			RUA = { 30, 0, 15 }, RLA = { 0, 0, 0 }, LUA = { 30, 0, -15 }, LLA = { 0, 0, 0 },
-			RUL = { -10, 0, 4 }, RLL = { -5, 0, 0 }, LUL = { 20, 0, -4 }, LLL = { -20, 0, 0 },
-		} },
-		{ t = 0.95, p = { UT = { -20, 0, 0 }, RUA = { 30, 0, 40 }, LUA = { 30, 0, -40 } } },
-		{ t = 1.2, e = "settle", p = join(DEEP, { LT = { -8, 0, 0, 0, -0.8, 0 }, UT = { -20, 0, 0 }, H = { 15, 0, 0 } }) },
-		{ t = 1.6, reset = true, m = { "End" } },
-	},
-}
-
-Data.SkywardAmbush = {
+-- SKYBREAKER (C): fling them skyward, blink behind for a midair roundhouse,
+-- blink above them and spike them into the ground.
+Data.SkyBreaker = {
 	priority = "Action2", fadeIn = 0.06, fadeOut = 0.3,
 	keyframes = {
 		{ t = 0, reset = true, e = "snap" },
@@ -566,8 +522,20 @@ Data.SkywardAmbush = {
 			RUA = { 20, 0, 60 }, RLA = { 30, 0, 0 }, LUA = { 20, 0, -60 }, LLA = { 30, 0, 0 },
 		} },
 		{ t = 0.6, e = "settle", m = { "Hit" }, p = { LT = { 0, -80, 0 }, UT = { -5, 10, 20 }, H = { 0, 70, 0 }, RUL = { 30, 0, 85 }, RLL = { -5, 0, 0 } } },
-		{ t = 0.9, p = join(TUCK, { LT = { 0, -20, 0 }, UT = { 0, 0, 0 }, H = { 0, 0, 0 }, RUA = { 30, 0, 45 }, LUA = { 30, 0, -45 } }) },
-		{ t = 1.4, reset = true, m = { "End" } },
+		{ t = 0.72, e = "linear", m = { "Vanish" }, p = join(VANISH, { LT = { 0, 0, 0 } }) },
+		-- above them now, both hands raised
+		{ t = 0.8, e = "snap", m = { "Appear" }, p = join(TUCK, {
+			LT = { 0, 0, 0 }, UT = { 14, 0, 0 }, H = { -20, 0, 0 },
+			RUA = { 170, 0, 8 }, RLA = { 10, 0, 0 }, LUA = { 170, 0, -8 }, LLA = { 10, 0, 0 },
+		}) },
+		{ t = 0.94, e = "settle", m = { "Slam" }, p = {
+			LT = { -10, 0, 0 }, UT = { -40, 0, 0 }, H = { -10, 0, 0 },
+			RUA = { 30, 0, 15 }, RLA = { 0, 0, 0 }, LUA = { 30, 0, -15 }, LLA = { 0, 0, 0 },
+			RUL = { -10, 0, 4 }, RLL = { -5, 0, 0 }, LUL = { 20, 0, -4 }, LLL = { -20, 0, 0 },
+		} },
+		{ t = 1.17, p = { UT = { -20, 0, 0 }, RUA = { 30, 0, 40 }, LUA = { 30, 0, -40 } } },
+		{ t = 1.42, e = "settle", p = join(DEEP, { LT = { -8, 0, 0, 0, -0.8, 0 }, UT = { -20, 0, 0 }, H = { 15, 0, 0 } }) },
+		{ t = 1.85, reset = true, m = { "End" } },
 	},
 }
 
@@ -1401,6 +1369,182 @@ end
 
 return Effects
 ]======])
+put("game.ReplicatedStorage.Kapri", "PowerAuraFX", "ModuleScript", [======[-- ReplicatedStorage.Kapri.PowerAuraFX (ModuleScript, client)
+-- Draws Kapri's power aura from the "KapriPower" attribute, styled after the
+-- reference: white-hot arcs that whip around him like the rings around an
+-- energy core, a pink-violet glow, and drifting sparks. Low power = one or
+-- two faint arcs; full power = a storm of fast rings and a bright bloom.
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local Config = require(script.Parent.Config)
+local C = Config.Colors
+local P = Config.Power
+
+local PowerAuraFX = {}
+
+local WHITE = Color3.fromRGB(255, 255, 255)
+local PINK = Color3.fromRGB(225, 140, 255)
+
+local folder = workspace:FindFirstChild("KapriFX_Local")
+if not folder then
+	folder = Instance.new("Folder")
+	folder.Name = "KapriFX_Local"
+	folder.Parent = workspace
+end
+
+local auras = {} -- character -> aura
+
+-- Each arc rides its own tilted orbit, so together they read as spinning rings.
+local ORBITS = {
+	{ tilt = CFrame.Angles(math.rad(70), 0, math.rad(15)), radius = 2.6, speed = 9, width = 0.35 },
+	{ tilt = CFrame.Angles(math.rad(-60), math.rad(40), 0), radius = 2.9, speed = -8, width = 0.3 },
+	{ tilt = CFrame.Angles(math.rad(15), 0, math.rad(-10)), radius = 3.3, speed = 7, width = 0.45 },
+	{ tilt = CFrame.Angles(math.rad(80), math.rad(-60), 0), radius = 2.4, speed = -11, width = 0.25 },
+	{ tilt = CFrame.Angles(math.rad(-25), math.rad(90), math.rad(20)), radius = 3.6, speed = 10, width = 0.5 },
+	{ tilt = CFrame.Angles(math.rad(5), 0, math.rad(5)), radius = 4.2, speed = -6.5, width = 0.6 }, -- wide flat ring at full power
+}
+
+local function makeArc(index, orbit)
+	local holder = Instance.new("Part")
+	holder.Name = "KapriAuraArc"
+	holder.Anchored = true
+	holder.CanCollide = false
+	holder.CanQuery = false
+	holder.CanTouch = false
+	holder.CastShadow = false
+	holder.Transparency = 1
+	holder.Size = Vector3.one * 0.1
+	holder.Parent = folder
+	local a0 = Instance.new("Attachment")
+	a0.Position = Vector3.new(0, orbit.width / 2, 0)
+	a0.Parent = holder
+	local a1 = Instance.new("Attachment")
+	a1.Position = Vector3.new(0, -orbit.width / 2, 0)
+	a1.Parent = holder
+	local trail = Instance.new("Trail")
+	trail.Attachment0 = a0
+	trail.Attachment1 = a1
+	trail.FaceCamera = true
+	trail.LightEmission = 1
+	trail.LightInfluence = 0
+	trail.Lifetime = 0.28
+	trail.MinLength = 0
+	-- white-hot head fading into violet, like the slashes in the reference
+	trail.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, WHITE),
+		ColorSequenceKeypoint.new(0.35, PINK),
+		ColorSequenceKeypoint.new(1, C.Primary),
+	})
+	trail.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.6, 0.5),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	trail.WidthScale = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0.1) })
+	trail.Enabled = false
+	trail.Parent = holder
+	return { part = holder, trail = trail, orbit = orbit, angle = index * 1.7, on = false }
+end
+
+local function build(character)
+	local root = character:WaitForChild("HumanoidRootPart", 5)
+	if not root then
+		return
+	end
+	local aura = { arcs = {}, root = root }
+	for i, orbit in ipairs(ORBITS) do
+		aura.arcs[i] = makeArc(i, orbit)
+	end
+	local att = Instance.new("Attachment")
+	att.Name = "KapriAuraCore"
+	att.Parent = root
+	aura.att = att
+	-- small white/violet star sparks drifting off him
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Color = ColorSequence.new(WHITE, PINK)
+	sparks.LightEmission = 1
+	sparks.LightInfluence = 0
+	sparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 0) })
+	sparks.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) })
+	sparks.Speed = NumberRange.new(2, 6)
+	sparks.SpreadAngle = Vector2.new(180, 180)
+	sparks.Lifetime = NumberRange.new(0.3, 0.7)
+	sparks.Drag = 3
+	sparks.Rate = 0
+	sparks.Parent = att
+	aura.sparks = sparks
+	-- pink-violet bloom on his body
+	local light = Instance.new("PointLight")
+	light.Color = PINK
+	light.Range = 10
+	light.Brightness = 0
+	light.Parent = att
+	aura.light = light
+	auras[character] = aura
+	character.AncestryChanged:Connect(function(_, parent)
+		if not parent then
+			for _, arc in ipairs(aura.arcs) do
+				arc.part:Destroy()
+			end
+			auras[character] = nil
+		end
+	end)
+end
+
+RunService.RenderStepped:Connect(function(dt)
+	for character, aura in pairs(auras) do
+		local p = character:GetAttribute("KapriPower") or 0
+		local level = math.clamp((p - 0.05) / 0.95, 0, 1)
+		-- arcs switch on one by one as power climbs
+		local active = level > 0 and math.ceil(level * #aura.arcs) or 0
+		local center = aura.root.Position
+		for i, arc in ipairs(aura.arcs) do
+			local on = i <= active
+			if on ~= arc.on then
+				arc.on = on
+				arc.trail.Enabled = on
+				if not on then
+					arc.trail:Clear()
+				end
+			end
+			if on then
+				local o = arc.orbit
+				arc.angle += o.speed * (0.7 + level * 0.6) * dt
+				local local_ = Vector3.new(math.cos(arc.angle) * o.radius, 0, math.sin(arc.angle) * o.radius)
+				local tangent = Vector3.new(-math.sin(arc.angle), 0, math.cos(arc.angle)) * math.sign(o.speed)
+				local rot = o.tilt
+				local pos = center + rot:VectorToWorldSpace(local_)
+				local tw = rot:VectorToWorldSpace(tangent)
+				local normal = rot:VectorToWorldSpace(Vector3.yAxis)
+				arc.part.CFrame = CFrame.lookAt(pos, pos + tw, normal)
+				arc.trail.Lifetime = 0.18 + level * 0.2
+			end
+		end
+		aura.sparks.Rate = level * P.MaxSparkRate
+		aura.light.Brightness = level * 3
+		aura.light.Range = 8 + level * 8
+	end
+end)
+
+function PowerAuraFX.start()
+	local function hook(player)
+		player.CharacterAdded:Connect(function(char)
+			task.spawn(build, char)
+		end)
+		if player.Character then
+			task.spawn(build, player.Character)
+		end
+	end
+	Players.PlayerAdded:Connect(hook)
+	for _, player in ipairs(Players:GetPlayers()) do
+		hook(player)
+	end
+end
+
+return PowerAuraFX
+]======])
 put("game.ServerScriptService", "KapriServer", "Script", [======[-- ServerScriptService.KapriServer (Script)
 -- Receives ability requests, checks cooldowns, runs the ability, and
 -- broadcasts effects. Child modules: Abilities, Blink, HitService, Telekinesis.
@@ -2154,59 +2298,35 @@ Abilities.TeleportStrike = function(ctx)
 	tl:finish()
 end
 
-Abilities.RapidTeleportCombo = function(ctx)
+-- PHANTOM EXECUTION: five blink strikes on a pinned enemy, then a long
+-- invisible pause and a finishing drop from above.
+Abilities.PhantomExecution = function(ctx)
 	local target = requireTarget(ctx)
 	if not target then
 		return false
 	end
-	local tl = Timeline.new("RapidTeleportCombo")
+	local tl = Timeline.new("PhantomExecution")
 	local tr = rootOf(target)
 	local center = tr.Position + Vector3.new(0, 1, 0)
 	local hold = Telekinesis.hold(target, center, 40) -- pinned in place by the pressure
-	fx("TKHold", target, 1.6)
+	fx("TKHold", target, 2.1)
 	local baseDir = flat(tr.Position - ctx.root.Position)
-	local angles = { 0, 100, 200, 280, 40 }
-	for _, a in ipairs(angles) do
+	for _, a in ipairs({ 0, 100, 200, 280, 40 }) do
 		tl:wait("Vanish")
 		Blink.vanish(ctx.character)
 		tl:wait("Appear")
-		local dir = (CFrame.Angles(0, math.rad(a), 0) * baseDir)
+		local dir = CFrame.Angles(0, math.rad(a), 0) * baseDir
 		local spot = Blink.toGround(ctx.character, center - dir * 3.2)
 		Blink.appear(ctx.character, Blink.facing(spot, center))
 		tl:wait("Hit")
-		hit(ctx, target, DMG.RapidHit, nil, nil, 0.8)
+		hit(ctx, target, DMG.PhantomHit, nil, nil, 0.8)
 		if hold then
 			hold:moveTo(center + dir * 0.6)
 		end
 	end
+	-- the pause: Kapri is simply gone
 	tl:wait("Vanish")
-	Blink.vanish(ctx.character)
-	tl:wait("Appear")
-	local above = center + Vector3.new(0, 5, 0) - baseDir * 1.5
-	Blink.appear(ctx.character, Blink.facing(above, center))
-	Blink.hover(ctx.character, above, 0.12)
-	tl:wait("Final")
-	if hold then
-		hold:release(Vector3.new(0, -120, 0), 1.2)
-	end
-	fx("TKEnd", target)
-	if hit(ctx, target, DMG.RapidFinal, nil, nil, 1.4) then
-		fx("GroundImpact", groundBelow(ctx, center), 0.8)
-	end
-	tl:finish()
-end
-
-Abilities.TeleportExecution = function(ctx)
-	local target = requireTarget(ctx)
-	if not target then
-		return false
-	end
-	local tl = Timeline.new("TeleportExecution")
-	local tr = rootOf(target)
-	local hold = Telekinesis.hold(target, tr.Position, 25) -- frozen in fear
-	fx("TKHold", target, 1.4)
-	tl:wait("Vanish")
-	Blink.vanish(ctx.character, true) -- body hidden during the pause
+	Blink.vanish(ctx.character, true)
 	tl:wait("Appear")
 	tr = rootOf(target)
 	if not tr then
@@ -2221,9 +2341,10 @@ Abilities.TeleportExecution = function(ctx)
 		hold:release(Vector3.new(0, -160, 0) + flat(tr.Position - above) * 20, 1.6)
 	end
 	fx("TKEnd", target)
-	if hit(ctx, target, DMG.Execution, nil, nil, 1.8) then
+	if hit(ctx, target, DMG.PhantomFinal, nil, nil, 1.8) then
+		local ground = groundBelow(ctx, tr.Position)
 		task.delay(0.1, function()
-			fx("GroundImpact", groundBelow(ctx, tr.Position), 1.4)
+			fx("GroundImpact", ground, 1.4)
 		end)
 	end
 	tl:finish()
@@ -2554,39 +2675,13 @@ end
 ----------------------------------------------------------------------
 -- COMBINED
 ----------------------------------------------------------------------
-Abilities.GravityDrop = function(ctx)
+-- SKYBREAKER: fling up, blink behind for a midair roundhouse, blink above, spike down.
+Abilities.SkyBreaker = function(ctx)
 	local target = requireTarget(ctx)
 	if not target then
 		return false
 	end
-	local tl = Timeline.new("GravityDrop")
-	tl:wait("Lift")
-	local hold = liftTarget(ctx, target, 10, 16)
-	tl:wait("Vanish")
-	Blink.vanish(ctx.character)
-	tl:wait("Appear")
-	local tp = rootOf(target).Position
-	local above = tp + Vector3.new(0, 5, 0) + flat(tp - ctx.root.Position) * -1.5
-	Blink.appear(ctx.character, Blink.facing(above, tp))
-	Blink.hover(ctx.character, above, 0.18)
-	tl:wait("Slam")
-	if hold then
-		hold:release(Vector3.new(0, -210, 0), 1.6)
-	end
-	fx("TKEnd", target)
-	task.wait(0.12)
-	if HitService.damage(ctx.character, target, DMG.GravityDrop) then
-		fx("GroundImpact", groundBelow(ctx, tp), 1.5)
-	end
-	tl:finish()
-end
-
-Abilities.SkywardAmbush = function(ctx)
-	local target = requireTarget(ctx)
-	if not target then
-		return false
-	end
-	local tl = Timeline.new("SkywardAmbush")
+	local tl = Timeline.new("SkyBreaker")
 	local look = flat(ctx.root.CFrame.LookVector)
 	tl:wait("Launch")
 	local hold = liftTarget(ctx, target, 13, 35)
@@ -2597,13 +2692,28 @@ Abilities.SkywardAmbush = function(ctx)
 	local tp = rootOf(target).Position
 	local spot = tp + look * 3.5
 	Blink.appear(ctx.character, Blink.facing(spot, tp))
-	Blink.hover(ctx.character, spot, 0.35)
+	Blink.hover(ctx.character, spot, 0.25)
 	tl:wait("Hit")
+	hit(ctx, target, DMG.SkyKick, nil, nil, 1.3)
 	if hold then
-		hold:release(-look * 120 + Vector3.new(0, -35, 0), 1.4)
+		hold:moveTo(tp - look * 2 + Vector3.new(0, 2, 0), 40) -- the kick knocks them back and up
+	end
+	tl:wait("Vanish")
+	Blink.vanish(ctx.character)
+	tl:wait("Appear")
+	tp = rootOf(target).Position
+	local above = tp + Vector3.new(0, 5, 0) + look * 1.5
+	Blink.appear(ctx.character, Blink.facing(above, tp))
+	Blink.hover(ctx.character, above, 0.18)
+	tl:wait("Slam")
+	if hold then
+		hold:release(Vector3.new(0, -210, 0), 1.6)
 	end
 	fx("TKEnd", target)
-	hit(ctx, target, DMG.SkywardKick, nil, nil, 1.5)
+	task.wait(0.12)
+	if HitService.damage(ctx.character, target, DMG.SkySlam) then
+		fx("GroundImpact", groundBelow(ctx, tp), 1.5)
+	end
 	tl:finish()
 end
 
@@ -2737,9 +2847,8 @@ return Abilities
 ]======])
 put("game.ServerScriptService.KapriServer", "PowerAura", "ModuleScript", [======[-- ServerScriptService.KapriServer.PowerAura (ModuleScript)
 -- Kapri's power builds every time he uses an ability and slowly fades when
--- he stops. The more power, the brighter his purple aura and the darker and
--- stronger his glowing eyes. Built on the server so every player sees it.
--- Power is stored as the character attribute "KapriPower" (0 to 1).
+-- he stops. It's stored as the character attribute "KapriPower" (0 to 1);
+-- every client draws the aura from it (ReplicatedStorage.Kapri.PowerAuraFX).
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -2747,144 +2856,29 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Kapri"):WaitForChild("Config"))
 local P = Config.Power
-local C = Config.Colors
 
 local PowerAura = {}
 
-local rigs = {} -- character -> { parts..., lastCast }
-
-local function lerpColor(a, b, t)
-	return a:Lerp(b, math.clamp(t, 0, 1))
-end
-
-local function newEmitter(parent, name)
-	local pe = Instance.new("ParticleEmitter")
-	pe.Name = name
-	pe.Color = ColorSequence.new(C.Primary, C.Dark)
-	pe.LightEmission = 0.9
-	pe.LightInfluence = 0
-	pe.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.4),
-		NumberSequenceKeypoint.new(0.3, 0.2),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 0) })
-	pe.Speed = NumberRange.new(1, 3)
-	pe.Acceleration = Vector3.new(0, 6, 0) -- wisps rise off his body like flame
-	pe.SpreadAngle = Vector2.new(180, 180)
-	pe.Lifetime = NumberRange.new(0.4, 0.8)
-	pe.Rate = 0
-	pe.Parent = parent
-	return pe
-end
-
-local function makeEye(head, side)
-	local eye = Instance.new("Part")
-	eye.Name = "KapriEye" .. side
-	eye.Shape = Enum.PartType.Ball
-	eye.Material = Enum.Material.Neon
-	eye.Size = Vector3.new(0.2, 0.13, 0.08) * (head.Size.X / 1.2)
-	eye.Color = P.EyeColorLow
-	eye.Transparency = 1
-	eye.CanCollide = false
-	eye.CanQuery = false
-	eye.CanTouch = false
-	eye.CastShadow = false
-	eye.Massless = true
-	local x = (side == "L" and -0.2 or 0.2) * (head.Size.X / 1.2)
-	-- sits just proud of the face so it shows over the face decal
-	eye.CFrame = head.CFrame * CFrame.new(x, 0.1 * (head.Size.Y / 1.2), -head.Size.Z / 2 - 0.035)
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = eye
-	weld.Part1 = head
-	weld.Parent = eye
-	local light = Instance.new("PointLight")
-	light.Color = P.EyeColorHigh
-	light.Range = 3
-	light.Brightness = 0
-	light.Parent = eye
-	eye.Parent = head.Parent
-	return eye, light
-end
+local lastCast = {} -- character -> os.clock()
 
 function PowerAura.setup(character)
-	if rigs[character] then
-		return
-	end
-	local torso = character:WaitForChild("UpperTorso", 5)
-	local head = character:WaitForChild("Head", 5)
-	if not (torso and head) then
-		return
-	end
-	local rig = { emitters = {}, lastCast = 0 }
-	-- aura wisps on the torso and every limb
-	for _, name in ipairs({ "UpperTorso", "LowerTorso", "LeftUpperArm", "RightUpperArm", "LeftHand", "RightHand", "LeftUpperLeg", "RightUpperLeg" }) do
-		local part = character:FindFirstChild(name)
-		if part then
-			local att = Instance.new("Attachment")
-			att.Name = "KapriAuraAttachment"
-			att.Parent = part
-			table.insert(rig.emitters, newEmitter(att, "KapriAura"))
-		end
-	end
-	rig.light = Instance.new("PointLight")
-	rig.light.Name = "KapriAuraLight"
-	rig.light.Color = C.Primary
-	rig.light.Range = 14
-	rig.light.Brightness = 0
-	rig.light.Parent = torso
-	rig.highlight = Instance.new("Highlight")
-	rig.highlight.Name = "KapriAuraHighlight"
-	rig.highlight.FillColor = C.Primary
-	rig.highlight.OutlineColor = C.Primary
-	rig.highlight.FillTransparency = 1
-	rig.highlight.OutlineTransparency = 1
-	rig.highlight.DepthMode = Enum.HighlightDepthMode.Occluded
-	rig.highlight.Parent = character
-	rig.eyeL, rig.eyeLightL = makeEye(head, "L")
-	rig.eyeR, rig.eyeLightR = makeEye(head, "R")
-	rigs[character] = rig
 	character:SetAttribute("KapriPower", 0)
+	lastCast[character] = 0
 	character.AncestryChanged:Connect(function(_, parent)
 		if not parent then
-			rigs[character] = nil
+			lastCast[character] = nil
 		end
 	end)
 end
 
 -- Call whenever Kapri uses an ability.
 function PowerAura.gain(character, abilityName)
-	local rig = rigs[character]
-	if not rig then
+	if not lastCast[character] then
 		return
 	end
 	local amount = P.Gain[abilityName] or P.Gain.Default
 	character:SetAttribute("KapriPower", math.min(1, (character:GetAttribute("KapriPower") or 0) + amount))
-	rig.lastCast = os.clock()
-end
-
-local function apply(character, rig, p)
-	-- aura grows smoothly; it only really ignites past ~20% power
-	local aura = math.clamp((p - 0.05) / 0.95, 0, 1)
-	for _, pe in ipairs(rig.emitters) do
-		pe.Rate = aura * P.MaxAuraRate
-		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35 + aura * 0.8), NumberSequenceKeypoint.new(1, 0) })
-		pe.Color = ColorSequence.new(lerpColor(C.Primary, C.Core, aura * 0.3), lerpColor(C.Primary, C.Dark, aura))
-	end
-	rig.light.Brightness = aura * 3
-	rig.light.Range = 8 + aura * 12
-	rig.highlight.OutlineTransparency = 1 - math.clamp((p - 0.4) / 0.6, 0, 1) * 0.7
-	-- eyes: faint violet at first, deep dark purple and blazing when maxed
-	local eyes = math.clamp(p / 0.6, 0, 1)
-	local eyeColor = lerpColor(P.EyeColorLow, P.EyeColorHigh, p)
-	for _, eye in ipairs({ rig.eyeL, rig.eyeR }) do
-		eye.Transparency = 1 - eyes
-		eye.Color = eyeColor
-	end
-	for _, light in ipairs({ rig.eyeLightL, rig.eyeLightR }) do
-		light.Brightness = eyes * 3
-		light.Color = eyeColor
-	end
+	lastCast[character] = os.clock()
 end
 
 local acc = 0
@@ -2896,20 +2890,18 @@ RunService.Heartbeat:Connect(function(dt)
 	local step = acc
 	acc = 0
 	local now = os.clock()
-	for character, rig in pairs(rigs) do
+	for character, t in pairs(lastCast) do
 		local p = character:GetAttribute("KapriPower") or 0
-		if p > 0 and now - rig.lastCast > P.DecayDelay then
-			p = math.max(0, p - P.DecayPerSecond * step)
-			character:SetAttribute("KapriPower", p)
+		if p > 0 and now - t > P.DecayDelay then
+			character:SetAttribute("KapriPower", math.max(0, p - P.DecayPerSecond * step))
 		end
-		apply(character, rig, p)
 	end
 end)
 
 local function hook(player)
 	player.CharacterAdded:Connect(PowerAura.setup)
 	if player.Character then
-		task.spawn(PowerAura.setup, player.Character)
+		PowerAura.setup(player.Character)
 	end
 end
 Players.PlayerAdded:Connect(hook)
@@ -3038,6 +3030,7 @@ local Config = require(Kapri:WaitForChild("Config"))
 local Library = require(Kapri:WaitForChild("AnimationLibrary"))
 local AnimationController = require(Kapri:WaitForChild("AnimationController"))
 local Effects = require(Kapri:WaitForChild("Effects"))
+require(Kapri:WaitForChild("PowerAuraFX")).start()
 local Remotes = Kapri:WaitForChild("Remotes")
 local AbilityRemote = Remotes:WaitForChild("Ability")
 local EffectRemote = Remotes:WaitForChild("Effect")
@@ -3232,9 +3225,9 @@ end
 -- Keybind HUD (handy while testing; delete when you have real UI)
 ----------------------------------------------------------------------
 local ORDER = {
-	{ "Teleport", { "TeleportDash", "BehindTeleport", "TeleportStrike", "RapidTeleportCombo", "TeleportExecution", "VoidRend" } },
+	{ "Teleport", { "TeleportDash", "BehindTeleport", "TeleportStrike", "PhantomExecution", "VoidRend" } },
 	{ "Telekinesis", { "TKGrab", "TKSlam", "TKThrow", "ObjectBarrage", "ForcePush", "ForceCrush", "FloatingCombo", "TKBarrier" } },
-	{ "Combined", { "GravityDrop", "SkywardAmbush", "PhantomOrbit", "ReversePull", "Singularity" } },
+	{ "Combined", { "SkyBreaker", "PhantomOrbit", "ReversePull", "Singularity" } },
 }
 local function keyText(key)
 	local names = { One = "1", Two = "2", Three = "3", Four = "4", Five = "5", Six = "6" }

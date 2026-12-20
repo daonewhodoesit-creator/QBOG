@@ -17,8 +17,7 @@ Config.AnimationIds = {
 	BehindTeleport     = "", -- PLACEHOLDER
 	TeleportStrike     = "", -- PLACEHOLDER
 	VoidRend           = "", -- PLACEHOLDER
-	RapidTeleportCombo = "", -- PLACEHOLDER
-	TeleportExecution  = "", -- PLACEHOLDER
+	PhantomExecution   = "", -- PLACEHOLDER
 	TKGrab             = "", -- PLACEHOLDER
 	TKSlam             = "", -- PLACEHOLDER
 	TKThrow            = "", -- PLACEHOLDER
@@ -27,8 +26,7 @@ Config.AnimationIds = {
 	ForceCrush         = "", -- PLACEHOLDER
 	FloatingCombo      = "", -- PLACEHOLDER
 	BarrierHold        = "", -- PLACEHOLDER
-	GravityDrop        = "", -- PLACEHOLDER
-	SkywardAmbush      = "", -- PLACEHOLDER
+	SkyBreaker         = "", -- PLACEHOLDER
 	PhantomOrbit       = "", -- PLACEHOLDER
 	ReversePull        = "", -- PLACEHOLDER
 	Singularity        = "", -- PLACEHOLDER
@@ -44,8 +42,7 @@ Config.Abilities = {
 	BehindTeleport     = { key = Enum.KeyCode.E,     anim = "BehindTeleport",     cooldown = 3,   range = 40 },
 	TeleportStrike     = { key = Enum.KeyCode.R,     anim = "TeleportStrike",     cooldown = 3,   range = 40 },
 	VoidRend           = { key = Enum.KeyCode.F,     anim = "VoidRend",           cooldown = 15,  range = 45, launchHeight = 24 }, -- finisher
-	RapidTeleportCombo = { key = Enum.KeyCode.T,     anim = "RapidTeleportCombo", cooldown = 8,   range = 30 },
-	TeleportExecution  = { key = Enum.KeyCode.X,     anim = "TeleportExecution",  cooldown = 12,  range = 40 },
+	PhantomExecution   = { key = Enum.KeyCode.X,     anim = "PhantomExecution",   cooldown = 12,  range = 40 }, -- Rapid Combo + Execution
 	-- Telekinesis
 	TKGrab             = { key = Enum.KeyCode.Z,     anim = "TKGrab",             cooldown = 3,   range = 45 },
 	TKSlam             = { key = Enum.KeyCode.One,   anim = "TKSlam",             cooldown = 5,   range = 45 },
@@ -56,8 +53,7 @@ Config.Abilities = {
 	FloatingCombo      = { key = Enum.KeyCode.Six,   anim = "FloatingCombo",      cooldown = 8,   range = 25 },
 	TKBarrier          = { key = Enum.KeyCode.B,     anim = "BarrierHold",        cooldown = 5,   range = 0, hold = true, maxDuration = 4 },
 	-- Combined
-	GravityDrop        = { key = Enum.KeyCode.C,     anim = "GravityDrop",        cooldown = 9,   range = 40 },
-	SkywardAmbush      = { key = Enum.KeyCode.V,     anim = "SkywardAmbush",      cooldown = 9,   range = 25 },
+	SkyBreaker         = { key = Enum.KeyCode.C,     anim = "SkyBreaker",         cooldown = 10,  range = 40 }, -- Skyward Ambush + Gravity Drop
 	PhantomOrbit       = { key = Enum.KeyCode.G,     anim = "PhantomOrbit",       cooldown = 10,  range = 40 },
 	ReversePull        = { key = Enum.KeyCode.H,     anim = "ReversePull",        cooldown = 8,   range = 45 },
 	Singularity        = { key = Enum.KeyCode.Y,     anim = "Singularity",        cooldown = 20,  range = 30 },
@@ -71,9 +67,8 @@ Config.Damage = {
 	TeleportStrike = 16,
 	VoidPunch      = 25,
 	VoidDestroy    = math.huge, -- the final crush destroys the body outright
-	RapidHit       = 5,
-	RapidFinal     = 14,
-	Execution      = 40,
+	PhantomHit     = 5,
+	PhantomFinal   = 40,
 	GrabDrop       = 6,
 	Slam           = 22,
 	Throw          = 15,
@@ -82,8 +77,8 @@ Config.Damage = {
 	Crush          = 30,
 	FloatHit       = 6,
 	FloatLaunch    = 12,
-	GravityDrop    = 28,
-	SkywardKick    = 22,
+	SkyKick        = 15,
+	SkySlam        = 28,
 	OrbitHit       = 5,
 	OrbitCrush     = 20,
 	ReverseLaunch  = 20,
@@ -96,19 +91,17 @@ Config.CastWalkSpeed = 4
 Config.NormalWalkSpeed = 16
 
 -- Power aura: every ability builds power (0 to 1); it fades when Kapri rests.
--- More power = bigger purple aura and darker, brighter glowing eyes.
+-- More power = more white-violet arcs whipping around him, more sparks, brighter glow.
 Config.Power = {
 	Gain = {
 		Default = 0.08,
 		TeleportDash = 0.025, AirTeleport = 0.025, -- spammable, so small
 		TKBarrier = 0.05,
-		TeleportExecution = 0.18, VoidRend = 0.25, Singularity = 0.25,
+		PhantomExecution = 0.18, VoidRend = 0.25, Singularity = 0.25,
 	},
 	DecayDelay = 6,        -- seconds without an ability before it starts fading
 	DecayPerSecond = 0.04, -- full to empty in about 25 seconds
-	MaxAuraRate = 70,      -- particles per second per body part at full power
-	EyeColorLow = Color3.fromRGB(170, 110, 255),
-	EyeColorHigh = Color3.fromRGB(38, 0, 75), -- deep dark purple
+	MaxSparkRate = 40,     -- sparks per second at full power
 }
 
 -- Visual theme
