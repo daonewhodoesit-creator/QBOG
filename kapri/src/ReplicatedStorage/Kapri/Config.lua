@@ -108,7 +108,7 @@ Config.Power = {
 	DecayPerSecond = 0.04, -- full to empty in about 25 seconds
 	MaxAuraRate = 70,      -- particles per second per body part at full power
 	EyeColorLow = Color3.fromRGB(170, 110, 255),
-	EyeColorHigh = Color3.fromRGB(55, 0, 105), -- deep dark purple
+	EyeColorHigh = Color3.fromRGB(38, 0, 75), -- deep dark purple
 }
 
 -- Visual theme

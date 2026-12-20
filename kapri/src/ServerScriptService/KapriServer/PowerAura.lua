@@ -46,7 +46,7 @@ local function makeEye(head, side)
 	eye.Name = "KapriEye" .. side
 	eye.Shape = Enum.PartType.Ball
 	eye.Material = Enum.Material.Neon
-	eye.Size = Vector3.new(0.17, 0.11, 0.06) * (head.Size.X / 1.2)
+	eye.Size = Vector3.new(0.2, 0.13, 0.08) * (head.Size.X / 1.2)
 	eye.Color = P.EyeColorLow
 	eye.Transparency = 1
 	eye.CanCollide = false
@@ -55,7 +55,8 @@ local function makeEye(head, side)
 	eye.CastShadow = false
 	eye.Massless = true
 	local x = (side == "L" and -0.2 or 0.2) * (head.Size.X / 1.2)
-	eye.CFrame = head.CFrame * CFrame.new(x, 0.1 * (head.Size.Y / 1.2), -head.Size.Z / 2 + 0.03)
+	-- sits just proud of the face so it shows over the face decal
+	eye.CFrame = head.CFrame * CFrame.new(x, 0.1 * (head.Size.Y / 1.2), -head.Size.Z / 2 - 0.035)
 	local weld = Instance.new("WeldConstraint")
 	weld.Part0 = eye
 	weld.Part1 = head
@@ -97,7 +98,7 @@ function PowerAura.setup(character)
 	rig.light.Parent = torso
 	rig.highlight = Instance.new("Highlight")
 	rig.highlight.Name = "KapriAuraHighlight"
-	rig.highlight.FillColor = C.Dark
+	rig.highlight.FillColor = C.Primary
 	rig.highlight.OutlineColor = C.Primary
 	rig.highlight.FillTransparency = 1
 	rig.highlight.OutlineTransparency = 1
@@ -133,10 +134,9 @@ local function apply(character, rig, p)
 		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35 + aura * 0.8), NumberSequenceKeypoint.new(1, 0) })
 		pe.Color = ColorSequence.new(lerpColor(C.Primary, C.Core, aura * 0.3), lerpColor(C.Primary, C.Dark, aura))
 	end
-	rig.light.Brightness = aura * 4
+	rig.light.Brightness = aura * 3
 	rig.light.Range = 8 + aura * 12
 	rig.highlight.OutlineTransparency = 1 - math.clamp((p - 0.4) / 0.6, 0, 1) * 0.7
-	rig.highlight.FillTransparency = 1 - math.clamp((p - 0.6) / 0.4, 0, 1) * 0.35
 	-- eyes: faint violet at first, deep dark purple and blazing when maxed
 	local eyes = math.clamp(p / 0.6, 0, 1)
 	local eyeColor = lerpColor(P.EyeColorLow, P.EyeColorHigh, p)
