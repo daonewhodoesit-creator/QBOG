@@ -73,8 +73,15 @@ function Hold:release(velocity, ragdoll)
 	self.model:SetAttribute("KapriHeld", nil)
 	if self.model.Parent then
 		HitService.knockback(self.model, velocity or Vector3.zero, ragdoll or 0.5)
-		pcall(function()
-			self.root:SetNetworkOwnershipAuto()
+		-- keep the server simulating the flight; handing ownership back mid-air
+		-- makes the new owner restart the body from a standstill
+		local root = self.root
+		task.delay(ragdoll or 0.5, function()
+			if root.Parent and not root:FindFirstChild("KapriTKAlign") then
+				pcall(function()
+					root:SetNetworkOwnershipAuto()
+				end)
+			end
 		end)
 	end
 end
