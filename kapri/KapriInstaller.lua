@@ -103,7 +103,8 @@ Config.Damage = {
 	SkySlam        = 28,
 	OrbitHit       = 5,
 	OrbitCrush     = 20,
-	ChokeTick      = 4,  -- per squeeze; the choke always leaves them alive
+	ChokeTick      = 4,  -- per squeeze; Reverse Pull always leaves them alive
+	ChokeSlam      = 10, -- each Reverse Pull ground slam (also never kills)
 	BlackHoleDrop  = 60, -- Phantom Execution's black-hole finisher
 	VoidOrbMin     = 20, -- B at no charge
 	VoidOrbMax     = 70, -- B at full charge
@@ -589,7 +590,8 @@ do
 end
 
 -- REVERSE PULL (H): yank them across the field, rise into the air and hold them
--- up by the throat with telekinesis. Each squeeze hurts, but it never kills.
+-- up by the throat with telekinesis, then slam them into the ground on his right
+-- and on his left. It hurts, but it never kills.
 do
 	local kfs = {
 		{ t = 0, reset = true, e = "settle" },
@@ -607,15 +609,24 @@ do
 			LUA = { 5, 0, -18 }, LLA = { 25, 0, 0 },
 		}) },
 	}
-	-- five squeezes, each a little tremor and a tighter grip
+	-- three squeezes, each a little tremor and a tighter grip
 	local t = 0.9
-	for i = 1, 5 do
+	for i = 1, 3 do
 		table.insert(kfs, { t = t, e = "snap", m = { "Squeeze" }, p = { RUA = { 116, 0, 6 }, RLA = { 4, 0, 0 }, RH = { -48, 0, 0 }, UT = { 2, 10, 0 }, H = { -14, -8, 0 } } })
 		table.insert(kfs, { t = t + 0.18, e = "smooth", p = { RUA = { 110, 0, 9 }, RLA = { 10, 0, 0 }, RH = { -30, 0, 0 }, UT = { 4, 8, 0 }, H = { -10, -6, 0 } } })
 		t += 0.4
 	end
-	-- t == 2.9: lets them drop, unbothered
-	table.insert(kfs, { t = t, e = "settle", m = { "Release" }, p = { RUA = { 70, 0, 20 }, RLA = { 20, 0, 0 }, RH = { 25, 0, 0 }, UT = { 0, 0, 0 }, H = { 5, 0, 0 } } })
+	-- t == 2.1: hand whips out and down to his right: slam them into the ground there
+	table.insert(kfs, { t = 2.1, e = "snap", m = { "SwingRight" }, p = { UT = { -4, 15, 0 }, H = { -5, 10, 0 }, RUA = { 150, 0, -15 }, RLA = { 20, 0, 0 }, RH = { -20, 0, 0 } } })
+	table.insert(kfs, { t = 2.25, e = "settle", m = { "SlamRight" }, p = { UT = { -18, -30, 0 }, H = { 20, -30, 0 }, RUA = { 45, 0, 70 }, RLA = { 5, 0, 0 }, RH = { -40, 0, 0 } } })
+	-- yank them back up overhead...
+	table.insert(kfs, { t = 2.42, e = "snap", m = { "Lift" }, p = { UT = { 4, -10, 0 }, H = { -15, -10, 0 }, RUA = { 160, 0, 25 }, RLA = { 15, 0, 0 }, RH = { -20, 0, 0 } } })
+	-- ...and across his body into the ground on his left
+	table.insert(kfs, { t = 2.6, e = "settle", m = { "SlamLeft" }, p = { UT = { -18, 32, 0 }, H = { 20, 30, 0 }, RUA = { 70, 0, -45 }, RLA = { 10, 0, 0 }, RH = { -40, 0, 0 } } })
+	table.insert(kfs, { t = 2.8, p = { UT = { -12, 26, 0 }, H = { 12, 26, 0 } } })
+	t = 3.0
+	-- lets them lie there, unbothered
+	table.insert(kfs, { t = t, e = "settle", m = { "Release" }, p = { RUA = { 40, 0, 20 }, RLA = { 20, 0, 0 }, RH = { 10, 0, 0 }, UT = { 0, 0, 0 }, H = { 15, 0, 0 } } })
 	table.insert(kfs, { t = t + 0.6, reset = true, m = { "End" } })
 	Data.ReversePull = { priority = "Action2", fadeIn = 0.06, fadeOut = 0.35, keyframes = kfs }
 end
@@ -2972,7 +2983,8 @@ Abilities.SkyBreaker = function(ctx)
 end
 
 -- REVERSE PULL: yank them in from far away, rise into the air and choke them
--- with telekinesis. Every squeeze hurts, but it always leaves them alive.
+-- with telekinesis, then slam them into the ground on his right and his left.
+-- It hurts, but it always leaves them alive.
 Abilities.ReversePull = function(ctx)
 	local target = requireTarget(ctx)
 	if not target then
@@ -2987,30 +2999,57 @@ Abilities.ReversePull = function(ctx)
 	fx("Aura", ctx.character, 2.8)
 	tl:wait("Rise")
 	local sky = ctx.root.Position + Vector3.new(0, cfg.chokeHeight, 0)
-	Blink.hover(ctx.character, sky, 2.45, 10)
+	Blink.hover(ctx.character, sky, 2.5, 10)
 	local throat = sky + look * 3.8 + Vector3.new(0, -0.4, 0)
 	if hold then
 		hold:moveTo(throat, 12)
 		hold:face(sky)
 	end
 	local hum = HitService.getHumanoid(target)
-	for _ = 1, 5 do
+	-- every hit in this move stops short of a kill
+	local function hurt(amount)
+		if hum and hum.Health > cfg.minHealth then
+			HitService.damage(ctx.character, target, math.min(amount, hum.Health - cfg.minHealth))
+		end
+	end
+	for _ = 1, 3 do
 		tl:wait("Squeeze")
 		if hold then
 			hold:face(ctx.root.Position)
 		end
-		if hum and hum.Health > cfg.minHealth then
-			local amount = math.min(DMG.ChokeTick, hum.Health - cfg.minHealth)
-			HitService.damage(ctx.character, target, amount)
-		end
+		hurt(DMG.ChokeTick)
 		local tr = rootOf(target)
 		if tr then
 			fx("Impact", tr.Position + Vector3.new(0, 1.4, 0), 0.35)
 		end
 	end
+	-- the slams: right side, back up, left side
+	local right = flat(ctx.root.CFrame.RightVector)
+	local floor = groundBelow(ctx, sky)
+	local function slam(side)
+		local spot = floor + side * 7
+		if hold then
+			hold:moveTo(spot + Vector3.new(0, 1.2, 0), 120)
+		end
+		return spot
+	end
+	tl:wait("SwingRight")
+	local spot = slam(right)
+	tl:wait("SlamRight")
+	fx("GroundImpact", spot, 1.2)
+	hurt(DMG.ChokeSlam)
+	tl:wait("Lift")
+	if hold then
+		hold:moveTo(sky + look * 3 + Vector3.new(0, 3, 0), 90)
+	end
+	task.wait(0.06)
+	spot = slam(-right)
+	tl:wait("SlamLeft")
+	fx("GroundImpact", spot, 1.2)
+	hurt(DMG.ChokeSlam)
 	tl:wait("Release")
 	if hold then
-		hold:release(Vector3.new(0, -25, 0), 1.2)
+		hold:release(Vector3.zero, 1.2)
 	end
 	fx("TKEnd", target)
 	tl:finish()

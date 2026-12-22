@@ -449,7 +449,8 @@ do
 end
 
 -- REVERSE PULL (H): yank them across the field, rise into the air and hold them
--- up by the throat with telekinesis. Each squeeze hurts, but it never kills.
+-- up by the throat with telekinesis, then slam them into the ground on his right
+-- and on his left. It hurts, but it never kills.
 do
 	local kfs = {
 		{ t = 0, reset = true, e = "settle" },
@@ -467,15 +468,24 @@ do
 			LUA = { 5, 0, -18 }, LLA = { 25, 0, 0 },
 		}) },
 	}
-	-- five squeezes, each a little tremor and a tighter grip
+	-- three squeezes, each a little tremor and a tighter grip
 	local t = 0.9
-	for i = 1, 5 do
+	for i = 1, 3 do
 		table.insert(kfs, { t = t, e = "snap", m = { "Squeeze" }, p = { RUA = { 116, 0, 6 }, RLA = { 4, 0, 0 }, RH = { -48, 0, 0 }, UT = { 2, 10, 0 }, H = { -14, -8, 0 } } })
 		table.insert(kfs, { t = t + 0.18, e = "smooth", p = { RUA = { 110, 0, 9 }, RLA = { 10, 0, 0 }, RH = { -30, 0, 0 }, UT = { 4, 8, 0 }, H = { -10, -6, 0 } } })
 		t += 0.4
 	end
-	-- t == 2.9: lets them drop, unbothered
-	table.insert(kfs, { t = t, e = "settle", m = { "Release" }, p = { RUA = { 70, 0, 20 }, RLA = { 20, 0, 0 }, RH = { 25, 0, 0 }, UT = { 0, 0, 0 }, H = { 5, 0, 0 } } })
+	-- t == 2.1: hand whips out and down to his right: slam them into the ground there
+	table.insert(kfs, { t = 2.1, e = "snap", m = { "SwingRight" }, p = { UT = { -4, 15, 0 }, H = { -5, 10, 0 }, RUA = { 150, 0, -15 }, RLA = { 20, 0, 0 }, RH = { -20, 0, 0 } } })
+	table.insert(kfs, { t = 2.25, e = "settle", m = { "SlamRight" }, p = { UT = { -18, -30, 0 }, H = { 20, -30, 0 }, RUA = { 45, 0, 70 }, RLA = { 5, 0, 0 }, RH = { -40, 0, 0 } } })
+	-- yank them back up overhead...
+	table.insert(kfs, { t = 2.42, e = "snap", m = { "Lift" }, p = { UT = { 4, -10, 0 }, H = { -15, -10, 0 }, RUA = { 160, 0, 25 }, RLA = { 15, 0, 0 }, RH = { -20, 0, 0 } } })
+	-- ...and across his body into the ground on his left
+	table.insert(kfs, { t = 2.6, e = "settle", m = { "SlamLeft" }, p = { UT = { -18, 32, 0 }, H = { 20, 30, 0 }, RUA = { 70, 0, -45 }, RLA = { 10, 0, 0 }, RH = { -40, 0, 0 } } })
+	table.insert(kfs, { t = 2.8, p = { UT = { -12, 26, 0 }, H = { 12, 26, 0 } } })
+	t = 3.0
+	-- lets them lie there, unbothered
+	table.insert(kfs, { t = t, e = "settle", m = { "Release" }, p = { RUA = { 40, 0, 20 }, RLA = { 20, 0, 0 }, RH = { 10, 0, 0 }, UT = { 0, 0, 0 }, H = { 15, 0, 0 } } })
 	table.insert(kfs, { t = t + 0.6, reset = true, m = { "End" } })
 	Data.ReversePull = { priority = "Action2", fadeIn = 0.06, fadeOut = 0.35, keyframes = kfs }
 end

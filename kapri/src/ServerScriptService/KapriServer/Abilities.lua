@@ -670,7 +670,8 @@ Abilities.SkyBreaker = function(ctx)
 end
 
 -- REVERSE PULL: yank them in from far away, rise into the air and choke them
--- with telekinesis. Every squeeze hurts, but it always leaves them alive.
+-- with telekinesis, then slam them into the ground on his right and his left.
+-- It hurts, but it always leaves them alive.
 Abilities.ReversePull = function(ctx)
 	local target = requireTarget(ctx)
 	if not target then
@@ -685,30 +686,57 @@ Abilities.ReversePull = function(ctx)
 	fx("Aura", ctx.character, 2.8)
 	tl:wait("Rise")
 	local sky = ctx.root.Position + Vector3.new(0, cfg.chokeHeight, 0)
-	Blink.hover(ctx.character, sky, 2.45, 10)
+	Blink.hover(ctx.character, sky, 2.5, 10)
 	local throat = sky + look * 3.8 + Vector3.new(0, -0.4, 0)
 	if hold then
 		hold:moveTo(throat, 12)
 		hold:face(sky)
 	end
 	local hum = HitService.getHumanoid(target)
-	for _ = 1, 5 do
+	-- every hit in this move stops short of a kill
+	local function hurt(amount)
+		if hum and hum.Health > cfg.minHealth then
+			HitService.damage(ctx.character, target, math.min(amount, hum.Health - cfg.minHealth))
+		end
+	end
+	for _ = 1, 3 do
 		tl:wait("Squeeze")
 		if hold then
 			hold:face(ctx.root.Position)
 		end
-		if hum and hum.Health > cfg.minHealth then
-			local amount = math.min(DMG.ChokeTick, hum.Health - cfg.minHealth)
-			HitService.damage(ctx.character, target, amount)
-		end
+		hurt(DMG.ChokeTick)
 		local tr = rootOf(target)
 		if tr then
 			fx("Impact", tr.Position + Vector3.new(0, 1.4, 0), 0.35)
 		end
 	end
+	-- the slams: right side, back up, left side
+	local right = flat(ctx.root.CFrame.RightVector)
+	local floor = groundBelow(ctx, sky)
+	local function slam(side)
+		local spot = floor + side * 7
+		if hold then
+			hold:moveTo(spot + Vector3.new(0, 1.2, 0), 120)
+		end
+		return spot
+	end
+	tl:wait("SwingRight")
+	local spot = slam(right)
+	tl:wait("SlamRight")
+	fx("GroundImpact", spot, 1.2)
+	hurt(DMG.ChokeSlam)
+	tl:wait("Lift")
+	if hold then
+		hold:moveTo(sky + look * 3 + Vector3.new(0, 3, 0), 90)
+	end
+	task.wait(0.06)
+	spot = slam(-right)
+	tl:wait("SlamLeft")
+	fx("GroundImpact", spot, 1.2)
+	hurt(DMG.ChokeSlam)
 	tl:wait("Release")
 	if hold then
-		hold:release(Vector3.new(0, -25, 0), 1.2)
+		hold:release(Vector3.zero, 1.2)
 	end
 	fx("TKEnd", target)
 	tl:finish()
