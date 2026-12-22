@@ -3029,7 +3029,7 @@ Abilities.ReversePull = function(ctx)
 	local function slam(side)
 		local spot = floor + side * 7
 		if hold then
-			hold:moveTo(spot + Vector3.new(0, 1.2, 0), 120)
+			hold:moveTo(spot + Vector3.new(0, 1.2, 0), 200)
 		end
 		return spot
 	end
