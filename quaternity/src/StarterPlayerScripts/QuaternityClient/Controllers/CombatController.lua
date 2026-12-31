@@ -198,13 +198,23 @@ local function swing(model, move)
 			at(hitTime - 0.03, function()
 				CombatEffects.claws(root, move.Swings[1][2] == "ClawL", color)
 			end)
-		elseif move.Fx == "Speed" and #move.Hits == 4 then
-			at(hitTime, function() -- the drag leaves copies of him behind
-				CombatEffects.afterimage(model, color, 0.3, root.CFrame)
-			end)
 		end
 	end
-	if move.Missiles then
+	if move.Quake then
+		CombatEffects.quake(root, move, color, glow, function()
+			return AnimationController.currentMove(model) == move
+		end)
+		at(move.Hits[2], function()
+			Sounds.play("Quake", root.Position)
+		end)
+		for t = 0, move.Length, 0.1 do -- a rumble on the way up, the crash, then aftershocks
+			at(t, function()
+				local distance = (workspace.CurrentCamera.CFrame.Position - root.Position).Magnitude
+				local strength = t < move.Hits[2] and 0.3 or 1.1 - (t - move.Hits[2]) * 0.6
+				CameraController.shake(strength * math.clamp(1.3 - distance / 110, 0, 1))
+			end)
+		end
+	elseif move.Missiles then
 		CombatEffects.charge(root, move.Hits[1], color, glow)
 	elseif move.Burst then
 		at(move.Hits[#move.Hits], function()
@@ -354,6 +364,19 @@ local function updateLooks()
 				trail.Enabled = swinging
 			end
 		end
+		local charge = model:GetAttribute("Charge") or 0
+		if charge ~= look.charge then
+			if charge > 0 and not look.energy then
+				look.energy = CombatEffects.addEnergy(model, color, glow)
+			end
+			if look.energy then
+				look.energy.set(charge)
+			end
+			-- Kept for a moment, so the release can be drawn as big as the charge was
+			task.delay(charge == 0 and 0.3 or 0, function()
+				look.charge = charge
+			end)
+		end
 		local puller = Characters.get(model:GetAttribute("SoulOut"))
 		if puller and not look.soul then
 			look.soul = CombatEffects.addSoul(model, puller.AuraColor)
@@ -411,6 +434,18 @@ function onEvent.Field(attacker, position, direction)
 	end
 end
 
+-- Amani has run someone across the map
+function onEvent.Run(attacker, victim, from, to)
+	if attacker and victim then
+		local color, glow = colorsOf(attacker)
+		if body and attacker == body.model then
+			turnTo(flat(to - from))
+		end
+		CombatEffects.run(attacker, from, to, color, glow)
+		Sounds.play("HeavySwing", from)
+	end
+end
+
 -- Kapri took someone with him: from and to hold { him, them }
 function onEvent.Warp(attacker, from, to)
 	if attacker then
@@ -464,8 +499,10 @@ function onEvent.Hit(attacker, victim, moveId, result, damage, index)
 		if not armored then
 			local spec = Styles.effect(move, index)
 			local lifted = spec.Hold and spec.Hold[1] > 0 or move.On ~= nil or move.Fx == "Telekinesis" and spec.Hold
-			local thrown = lifted or spec.Warp or spec.Launch or spec.Suspend or spec.Slam or spec.Bounce or spec.KnockDown
-			if spec.Soul or (soul and not spec.Slam) then
+			local thrown = lifted or spec.Warp or spec.Launch or spec.Suspend or spec.Slam or spec.Bounce or spec.Run or spec.KnockDown
+			if spec.Pin then
+				AnimationController.react(victim, "Pinned", move.Stun)
+			elseif spec.Soul or (soul and not spec.Slam) then
 				AnimationController.react(victim, "Limp", move.Stun)
 			else
 				AnimationController.react(victim, thrown and "Launched" or "Hurt", thrown and move.Stun or math.min(move.Stun, 0.35))
@@ -488,6 +525,20 @@ function onEvent.Hit(attacker, victim, moveId, result, damage, index)
 		end
 		if spec.Slam then
 			CombatEffects.slam(root, color, glow)
+		elseif spec.Far then
+			CombatEffects.thrown(root, color)
+			CombatEffects.slam(root, color, glow, 2.5)
+		end
+		if move.Fx == "Speed" then
+			-- Kinetic energy: a pressure wave through whatever he hits, stronger as it builds up
+			local charge = attacker:GetAttribute("Charge") or 0
+			local push = root.Position - attackerRoot.Position
+			if spec.Release then
+				CombatEffects.release(root.Position, push, color, glow, looks[attacker] and looks[attacker].charge or charge)
+				Sounds.play("Burst", point)
+			else
+				CombatEffects.kinetic(root.Position, push, color, glow, charge)
+			end
 		end
 		Sounds.play(move.Heavy and "HeavyHit" or "Hit", point)
 		if #move.Damages <= 2 then -- a barrage would freeze itself
@@ -608,6 +659,9 @@ function CombatController.start()
 		end
 		if look and look.soul then
 			look.soul.finish(false)
+		end
+		if look and look.energy then
+			look.energy.remove()
 		end
 		looks[model] = nil
 	end)

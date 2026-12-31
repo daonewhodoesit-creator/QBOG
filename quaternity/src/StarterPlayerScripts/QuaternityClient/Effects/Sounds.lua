@@ -17,6 +17,7 @@ local SOUNDS = {
 	GuardBreak = { { BUILT_IN .. "glassbreak.wav", 0.6, 0.9 }, { BUILT_IN .. "bass.wav", 0.4, 1 } },
 	Dodge = { { BUILT_IN .. "swoosh.wav", 0.3, 2 } },
 	Blink = { { BUILT_IN .. "swordslash.wav", 0.3, 1.8 } },
+	Quake = { { BUILT_IN .. "impact_explosion_03.mp3", 0.9, 0.6 }, { BUILT_IN .. "bass.wav", 0.8, 0.6 } },
 	Burst = { { BUILT_IN .. "impact_explosion_03.mp3", 0.4, 1.3 } },
 }
 

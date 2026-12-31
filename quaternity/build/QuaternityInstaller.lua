@@ -277,7 +277,7 @@ return {
 	BlockSpeed = 0.35, -- share of normal movement speed
 
 	DodgeTime = 0.22, -- attacks pass through you this long after a dash starts
-	MaxComboHits = 16, -- the hit that reaches this frees the victim, so no combo is endless
+	MaxComboHits = 16, -- unless a style has its own ComboLimit; the hit that reaches this frees the victim, so no combo is endless
 	ComboGap = 0.5, -- seconds of freedom that end a combo
 	WakeUpProtection = 1.1, -- after being knocked away or slammed
 
@@ -288,6 +288,8 @@ return {
 	BlinkTime = 0.05, -- teleport and streak attacks arrive this long after pressing
 	SoulHeight = 9, -- how far above its body a pulled-out soul hangs
 	TargetSlack = 6, -- extra studs the server allows on a claimed target, for network delay
+
+	ChargeTime = 3, -- kinetic charge fades this long after the last hit
 
 	MaxRewind = 0.25, -- how far back (seconds) hits look, to allow for network delay
 	EffectRange = 250,
@@ -350,7 +352,7 @@ local DEFINITIONS = {
 	MoveAction = "RemoteEvent",
 	-- client -> server ("Light" | "Heavy", inAir, launch, target model or nil) or ("Block", on)
 	CombatAction = "RemoteEvent",
-	-- server -> client ("Swing" | "Hit" | "Push" | "Blink" | "Field" | "Warp" | "Missiles"), see CombatController
+	-- server -> client ("Swing" | "Hit" | "Push" | "Blink" | "Field" | "Warp" | "Run" | "Missiles"), see CombatController
 	CombatEvent = "RemoteEvent",
 	-- server -> client (kind, player). Cosmetic only, so it may be dropped under load.
 	MoveEffect = "UnreliableRemoteEvent",
@@ -472,8 +474,12 @@ Poses.GrabLift = with(LUNGE, { LT = { -2, 8, 0, 0, -0.2, 0 }, UT = { 4, 14, 0 },
 -- A body with its soul pulled out
 Poses.Limp = { LT = { -6, 0, 0, 0, -0.25, 0 }, UT = { -28, 0, 5 }, H = { -38, 0, 12 }, RUA = { 22, 0, 6 }, RLA = { 8, 0, 0 }, LUA = { 22, 0, -6 }, LLA = { 8, 0, 0 }, RUL = { 16, 0, 4 }, RLL = { -24, 0, 0 }, LUL = { 10, 0, -4 }, LLL = { -18, 0, 0 } }
 
+-- Flat on their back, unable to get up
+Poses.Pinned = { LT = { 84, 0, 0, 0, -2, 0 }, UT = { 0, 0, 0 }, H = { -10, 0, 0 }, RUA = { 20, 0, 70 }, RLA = { 20, 0, 0 }, LUA = { 20, 0, -70 }, LLA = { 20, 0, 0 }, RUL = { 0, 0, 12 }, RLL = { -8, 0, 0 }, LUL = { 0, 0, -12 }, LLL = { -8, 0, 0 } }
+
 -- Guards ---------------------------------------------------------------
-Poses.KapriGuard = { UT = { 0, 14, 0 }, H = { -4, -12, 0 }, RUA = { 96, 0, 10 }, RLA = { 6, 0, 0 }, RH = { 62, 0, 0 } }
+-- One hand out is all he needs
+Poses.KapriGuard = { UT = { 0, 22, 0 }, H = { -4, -20, 0 }, RUA = { 96, 0, 16 }, RLA = { 2, 0, 0 }, RH = { 66, 0, 0 }, LUA = { -8, 0, -8 }, LLA = { 12, 0, 0 } }
 Poses.AmaniGuard = { LT = { 0, 20, 0, 0, -0.25, 0 }, UT = { -10, 12, 0 }, H = { 4, -28, 0 }, RUA = { 78, 0, -10 }, RLA = { 118, 0, 0 }, LUA = { 88, 0, 4 }, LLA = { 105, 0, 0 } }
 Poses.KhalilGuard = { UT = { 4, 0, 0 }, H = { -6, 0, 0 }, RUA = { 82, 0, -26 }, RLA = { 48, 0, 0 }, RH = { 45, 0, 0 }, LUA = { 82, 0, 26 }, LLA = { 48, 0, 0 }, LH = { 45, 0, 0 } }
 Poses.JeremiahGuard = { LT = { 0, 0, 0, 0, -0.3, 0 }, UT = { -10, 0, 0 }, H = { 4, 0, 0 }, RUA = { 28, 0, 58 }, RLA = { 62, 0, 0 }, RH = { -20, 0, 0 }, LUA = { 28, 0, -58 }, LLA = { 62, 0, 0 }, LH = { -20, 0, 0 } }
@@ -578,15 +584,19 @@ add("ReplicatedStorage/Quaternity", "Styles", "ModuleScript", [====[
 --   Armor       light hits don't interrupt this move        Cooldown  seconds (heavies)
 --   Missiles    throws this many homing shots at Speed instead of hitting directly
 --   Fx          "Telekinesis", "Speed", "Soul" or "Claw": the look of the hits
+--   Release     extra damage at full kinetic charge, which this hit uses up. Every hit adds charge
+--   Quake       lifts and slams everything within Radius: effects for hits 1 and 2
 --   Burst       effect drawn on the last hit: "ring" or "ground"
 --
 -- What a hit does to the victim. On the move itself these are for the last hit;
 -- On = { [hit number] = {...} } sets them for an earlier one (default: held still).
---   Push, Lift  knocked away and up, studs/s     KnockDown  they get wake-up protection
+--   Push, Lift  knocked away and up, studs/s, for PushTime seconds. Far: watch where they land
+--          KnockDown  they get wake-up protection
 --   Hold        { height, seconds } lifted and held in the air
 --   Launch      thrown up, and the attacker goes with them
 --   Suspend     both stay in the air             Slam    driven into the ground (Follow: attacker too)
---   Carry       { speed, seconds } dragged along by the attacker
+--   Run         the attacker carries them off to another part of the map
+--   Pin         pressed flat against the ground for a moment
 --   Bounce      flung away at this speed into a force field that throws them back
 --   Soul        their soul is pulled up out of the body; the attacker flies up after it
 --   Warp        { right, up, forward } attacker and victim teleport there together, Gap studs apart
@@ -673,44 +683,62 @@ return Styles
 
 add("ReplicatedStorage/Quaternity/Styles", "Amani", "ModuleScript", [====[
 -- ReplicatedStorage.Quaternity.Styles.Amani (ModuleScript)
--- A speed blitz. Every punch comes from a different blind spot, then a barrage too
--- fast to count, then he grabs you and drags you along the ground at full speed.
+-- Kinetic energy. He hits from every blind spot faster than you can turn, then runs you
+-- to another part of the map and does it again there. Every hit stores the energy of
+-- his movement; the last one gives it all back at once.
 -- Perfect block: he slips behind the attacker.
+local FAR = 45 -- he can always reach someone he has just dropped off
+
 local function blitz(angle, wind, strike)
-	return { Damage = 2, Hits = { 0.09 }, Length = 0.21, Seek = 20, Blink = angle, Stun = 0.5, Push = 2, Fx = "Speed", Swings = { { wind, strike } } }
+	return { Damage = 1, Hits = { 0.07 }, Length = 0.135, Seek = FAR, Blink = angle, Stun = 0.6, Push = 2, Fx = "Speed", Swings = { { wind, strike } } }
+end
+-- Grabs them and is somewhere else, hitting them all the way there
+local function run()
+	return { Damage = 0.5, Hits = { 0.09, 0.19, 0.29, 0.4 }, Length = 0.46, Seek = FAR, Blink = 0, Stun = 0.7, Hold = { 0, 0.4 }, Fx = "Speed",
+		On = { { Run = true }, {}, {} }, Swings = { { "Drag", "Drag" }, { "Drag", "PunchL" }, { "Drag", "PunchL" }, { "Drag", "PunchL" } } }
 end
 local function airBlitz(angle, wind, strike)
-	return { Damage = 2, Hits = { 0.09 }, Length = 0.2, Seek = 20, Blink = angle, Stun = 0.65, Suspend = true, Fx = "Speed", Swings = { { wind, strike } } }
+	return { Damage = 2, Hits = { 0.08 }, Length = 0.15, Seek = 25, Blink = angle, Stun = 0.65, Suspend = true, Fx = "Speed", Swings = { { wind, strike } } }
 end
 
 return {
 	Guard = 40,
 	Block = { Pose = "AmaniGuard" },
 	PerfectBlock = "Slip",
+	Kinetic = 20, -- hits to a full charge
+	ComboLimit = 32, -- many small hits, so the usual limit would cut his combo in half
 	Light = {
 		blitz(0, "PunchWindR", "PunchR"),
 		blitz(100, "PunchWindL", "PunchL"),
 		blitz(180, "HookWindR", "HookR"),
 		blitz(-100, "KneeR", "KneeR"),
+		run(),
+		blitz(120, "PunchWindL", "PunchL"),
+		blitz(-120, "KickWindR", "KickR"),
+		blitz(180, "HookWindR", "HookR"),
+		run(),
+		blitz(-100, "PunchWindR", "PunchR"),
+		blitz(180, "KneeR", "KneeR"),
+		blitz(100, "PunchWindL", "PunchL"),
+		run(),
 		-- Barrage
-		{ Damage = 1, Hits = { 0.08, 0.14, 0.2, 0.26, 0.32 }, Length = 0.42, Seek = 10, Blink = 0, Stun = 0.6, Push = 2, Fx = "Speed",
-			Swings = { { "PunchWindR", "PunchR" }, { "PunchWindL", "PunchL" }, { "PunchWindR", "PunchR" }, { "PunchWindL", "PunchL" }, { "PunchWindR", "PunchR" } } },
-		-- Grabs them and runs
-		{ Damage = { 1, 1, 1, 4 }, Hits = { 0.1, 0.22, 0.34, 0.46 }, Length = 0.75, Seek = 10, Stun = 0.7, Push = 70, Lift = 14, KnockDown = true, Heavy = true, Fx = "Speed",
-			Step = { 60, 0.08 }, On = { { Carry = { 90, 0.36 } }, {}, {} },
-			Swings = { { "Drag", "Drag" }, { "Drag", "Drag" }, { "Drag", "Drag" }, { "ThrowWind", "Throw" } } },
+		{ Damage = 0.5, Hits = { 0.07, 0.12, 0.17, 0.22, 0.27, 0.32 }, Length = 0.38, Seek = FAR, Blink = 0, Stun = 0.7, Push = 2, Fx = "Speed",
+			Swings = { { "PunchWindR", "PunchR" }, { "PunchWindL", "PunchL" }, { "PunchWindR", "PunchR" }, { "PunchWindL", "PunchL" }, { "PunchWindR", "PunchR" }, { "PunchWindL", "PunchL" } } },
+		-- Lets go of everything he has stored
+		{ Damage = 3, Hits = { 0.2 }, Length = 0.7, Seek = 12, Stun = 0.9, Push = 90, Lift = 16, KnockDown = true, Heavy = true, Release = 6, Fx = "Speed",
+			Swings = { { "PunchWindR", "PunchR" } } },
 	},
-	Launcher = { Damage = 5, Hits = { 0.12 }, Length = 0.38, Seek = 10, Blink = 0, Stun = 1.1, Launch = true, Fx = "Speed", Swings = { { "UppercutWind", "Uppercut" } } },
+	Launcher = { Damage = 5, Hits = { 0.12 }, Length = 0.38, Seek = 12, Blink = 0, Stun = 1.1, Launch = true, Fx = "Speed", Swings = { { "UppercutWind", "Uppercut" } } },
 	Air = {
 		airBlitz(0, "PunchWindR", "PunchR"),
 		airBlitz(120, "PunchWindL", "PunchL"),
 		airBlitz(-120, "HookWindR", "HookR"),
 		airBlitz(180, "KickWindR", "KickR"),
-		{ Damage = 5, Hits = { 0.16 }, Length = 0.5, Seek = 14, Blink = 0, Stun = 0.9, Slam = true, Push = 0, KnockDown = true, Heavy = true, Fx = "Speed", Swings = { { "AxeWind", "Axe" } } },
+		{ Damage = 5, Hits = { 0.16 }, Length = 0.5, Seek = 14, Blink = 0, Stun = 0.9, Slam = true, Push = 0, KnockDown = true, Heavy = true, Release = 4, Fx = "Speed", Swings = { { "AxeWind", "Axe" } } },
 	},
 	-- Rush: straight through them, hitting three times on the way
 	Heavy = { Damage = 4, Hits = { 0.16, 0.24, 0.34 }, Length = 0.6, Range = 9, Width = 8, Seek = 24, Stun = 0.7, Push = 45, Lift = 10, KnockDown = true, Heavy = true,
-		GuardDamage = 1.5, Cooldown = 3, Step = { 100, 0.28 }, Passes = true, Fx = "Speed", Burst = "ring",
+		GuardDamage = 1.5, Cooldown = 3, Step = { 100, 0.28 }, Passes = true, Release = 6, Fx = "Speed", Burst = "ring",
 		Swings = { { "PunchWindR", "PunchR" }, { "PunchWindL", "PunchL" }, { "HookWindR", "HookR" } } },
 }
 ]====])
@@ -756,10 +784,11 @@ add("ReplicatedStorage/Quaternity/Styles", "Kapri", "ModuleScript", [====[
 -- Teleportation and telekinesis. Every hit comes from somewhere else: face, back,
 -- ribs, legs. Then he takes you with him: both of you vanish and reappear high in the
 -- air, where he teleports you around the sky and crushes you without touching you.
+-- Then he throws you out of it. His block is one raised hand that stops every side.
 -- Perfect block: freezes the attacker in midair.
 return {
 	Guard = 55,
-	Block = { Pose = "KapriGuard" },
+	Block = { Pose = "KapriGuard", AllAround = true },
 	PerfectBlock = "Freeze",
 	Light = {
 		-- Kick to the face, strike to the back, knee to the ribs, sweep at the legs
@@ -782,14 +811,14 @@ return {
 		{ Damage = { 1, 2 }, Hits = { 0.14, 0.36 }, Length = 0.5, Range = 12, Seek = 20, Stun = 1, Hold = { 0, 0.7 }, Fx = "Telekinesis",
 			On = { { Warp = { 14, 3, 0 }, Gap = 8 } },
 			Swings = { { "Grip", "Grip" }, { "KapriGuard", "Crush" } } },
-		-- Swings his hand down: thrown out of the sky
-		{ Damage = 6, Hits = { 0.2 }, Length = 0.7, Range = 14, Seek = 20, Stun = 1.1, Slam = true, Push = 0, KnockDown = true, Heavy = true, Fx = "Telekinesis",
-			Swings = { { "Lift", "PressDown" } } },
+		-- Throws them out of the sky, into the distance
+		{ Damage = 6, Hits = { 0.26 }, Length = 0.75, Range = 14, Seek = 20, Stun = 1.4, Push = 130, Lift = 8, PushTime = 0.4, Far = true, KnockDown = true, Heavy = true, Fx = "Telekinesis",
+			Swings = { { "ThrowWind", "Throw" } } },
 	},
-	-- Freezes them, then hurls them across the map
-	Heavy = { Damage = { 3, 10 }, Hits = { 0.28, 0.68 }, Length = 1, Range = 20, Width = 9, Seek = 20, Stun = 0.95, Push = 100, Lift = 12, KnockDown = true, Heavy = true,
-		On = { { Hold = { 5, 0.6 } } }, GuardDamage = 2, Cooldown = 4, Fx = "Telekinesis",
-		Swings = { { "LiftWind", "Crush" }, { "ThrowWind", "Throw" } } },
+	-- Everyone and everything around him goes up, comes down, and stays down
+	Heavy = { Damage = { 2, 8, 1, 2 }, Hits = { 0.42, 0.95, 1.2, 1.45 }, Length = 1.7, Radius = 28, Stun = 0.8, Pin = true, KnockDown = true, Heavy = true, Quake = true,
+		On = { { Hold = { 12, 0.7 } }, { Slam = true }, { Pin = true } }, GuardDamage = 2, Cooldown = 8, Fx = "Telekinesis",
+		Swings = { { "LiftWind", "Lift" }, { "Lift", "PressDown" }, { "PressDown", "PressDown" }, { "PressDown", "PressDown" } } },
 }
 ]====])
 
@@ -1130,6 +1159,8 @@ local combatEvent
 
 local EARLY = 0.03 -- network jitter can bring a well-timed attack in slightly early
 local REPEL_RADIUS = 16
+local RUN_TIME = 0.3 -- Amani crosses the plaza in this long
+local MAX_RUN = 110
 local FREEZE_HEIGHT = 16
 local ABSORB_HEAL = 10
 
@@ -1174,6 +1205,9 @@ function CombatService.register(model, styleId, session)
 		armorUntil = 0,
 		dodgeUntil = 0,
 		protectedUntil = 0,
+		charge = 0, -- kinetic energy stored by landing hits
+		chargedUntil = 0,
+		visited = {}, -- places this combo has already been carried to
 		comboHits = 0, -- taken in a row without a real chance to act
 		heavyReadyAt = 0,
 		chainIndex = 0,
@@ -1346,12 +1380,7 @@ local function setSoul(fighter, puller)
 	end
 end
 
--- Both of them vanish and reappear together, stopping short of walls.
-local function warp(attacker, victim, spec)
-	local x, y, z = spec.Warp[1], spec.Warp[2], spec.Warp[3]
-	local facing = CFrame.lookAt(Vector3.zero, directionBetween(attacker, victim))
-	local fromAttacker, fromVictim = attacker.root.Position, victim.root.Position
-	local travel = facing:VectorToWorldSpace(Vector3.new(x, y, -z))
+local function ignoreFighters()
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.RespectCanCollide = true
@@ -1360,6 +1389,16 @@ local function warp(attacker, victim, spec)
 		table.insert(ignore, model)
 	end
 	params.FilterDescendantsInstances = ignore
+	return params
+end
+
+-- Both of them vanish and reappear together, stopping short of walls.
+local function warp(attacker, victim, spec)
+	local x, y, z = spec.Warp[1], spec.Warp[2], spec.Warp[3]
+	local facing = CFrame.lookAt(Vector3.zero, directionBetween(attacker, victim))
+	local fromAttacker, fromVictim = attacker.root.Position, victim.root.Position
+	local travel = facing:VectorToWorldSpace(Vector3.new(x, y, -z))
+	local params = ignoreFighters()
 	local wall = workspace:Raycast(fromVictim, travel, params)
 	if wall then
 		travel = travel.Unit * math.max(0, (wall.Position - fromVictim).Magnitude - 4)
@@ -1377,9 +1416,84 @@ local function warp(attacker, victim, spec)
 	broadcast(to, nil, "Warp", attacker.model, { fromAttacker, fromVictim }, { to + gap, to })
 end
 
+-- How much of a long throw to use (0-1) so that nobody is thrown off the edge of the map
+local function safeThrow(from, direction, distance)
+	local params = ignoreFighters()
+	local down = Vector3.new(0, -300, 0)
+	if workspace:Raycast(from, down, params) then
+		for _, share in ipairs({ 1, 0.75, 0.5, 0.25 }) do
+			if workspace:Raycast(from + direction * distance * share, down, params) then
+				return share
+			end
+		end
+	end
+	return 1
+end
+
+-- Is there room for two people to run along this line?
+local function isWide(from, travel, params)
+	local side = travel.Unit:Cross(Vector3.yAxis) * 2.5
+	for i = -1, 1 do
+		if workspace:Raycast(from + side * i, travel, params) then
+			return false
+		end
+	end
+	return true
+end
+
+-- Amani carries someone to the nearest part of the map this combo hasn't been to yet:
+-- the middle of the plaza, or in front of one of the gems.
+local function run(attacker, victim)
+	if attacker.followed then -- anyone else caught by the same grab comes along
+		push(victim, attacker.runVelocity, RUN_TIME, true)
+		return
+	end
+	attacker.followed = true
+	local from = attacker.root.Position
+	local params = ignoreFighters()
+	local spots = { Vector3.zero }
+	for _, gem in ipairs(CollectionService:GetTagged("Gem")) do
+		local spot = flat(gem.Position)
+		table.insert(spots, spot - spot.Unit * math.min(26, spot.Magnitude))
+	end
+	local best, bestDistance
+	for _, spot in ipairs(spots) do
+		local offset = flat(spot - from)
+		local distance = offset.Magnitude
+		if distance > 30 and not attacker.visited[spot] and (not best or distance < bestDistance)
+			and isWide(from, offset, params) then
+			best, bestDistance = spot, distance
+		end
+	end
+	local travel
+	if best then
+		attacker.visited[best] = true
+		travel = flat(best - from)
+		travel = travel.Unit * math.min(travel.Magnitude, MAX_RUN)
+	else
+		-- Boxed in or off the plaza: as far as there is floor and nothing in the way
+		local ahead = flat(attacker.root.CFrame.LookVector).Unit
+		local wall = workspace:Raycast(from, ahead * 60, params)
+		local clear = wall and math.max(1, (wall.Position - from).Magnitude - 6) or 60
+		travel = ahead * clear * safeThrow(from, ahead, clear)
+	end
+	local direction = travel.Unit
+	local velocity = travel / RUN_TIME
+	attacker.runVelocity = velocity
+	attacker.holdStamp = nil
+	moveTo(victim, CFrame.lookAt(from + direction * 3.5, from))
+	push(victim, velocity, RUN_TIME, true)
+	push(attacker, velocity, RUN_TIME, true)
+	broadcast(from, nil, "Run", attacker.model, victim.model, from, from + travel)
+end
+
+local function setCharge(fighter, charge)
+	fighter.charge = charge
+	fighter.model:SetAttribute("Charge", fighter.style.Kinetic and math.min(1, charge / fighter.style.Kinetic) or nil)
+end
+
 -- What one hit does to where people are. spec comes from Styles.effect.
 local function knockBack(attacker, victim, spec, direction)
-	local forward = flat(attacker.root.CFrame.LookVector)
 	victim.holdStamp = nil
 	if spec.Launch then
 		local up = Vector3.new(0, CONFIG.LaunchSpeed, 0)
@@ -1389,7 +1503,12 @@ local function knockBack(attacker, victim, spec, direction)
 			pushThenHold(attacker, up, CONFIG.LaunchTime, CONFIG.SuspendTime)
 		end
 	elseif spec.Warp then
-		warp(attacker, victim, spec)
+		if attacker.followed then -- he can only take one person with him
+			push(victim, Vector3.zero, CONFIG.SuspendTime, true)
+		else
+			attacker.followed = true
+			warp(attacker, victim, spec)
+		end
 	elseif spec.Soul then
 		push(victim, Vector3.zero, 1, true)
 		if not attacker.followed then
@@ -1407,10 +1526,10 @@ local function knockBack(attacker, victim, spec, direction)
 		else
 			push(victim, Vector3.zero, time, true)
 		end
-	elseif spec.Carry then
-		attacker.holdStamp = nil
-		push(victim, forward * spec.Carry[1] + Vector3.new(0, 1, 0), spec.Carry[2], true)
-		push(attacker, forward * spec.Carry[1], spec.Carry[2], false)
+	elseif spec.Run then
+		run(attacker, victim)
+	elseif spec.Pin then
+		push(victim, Vector3.new(0, -70, 0), 0.3, true)
 	elseif spec.Bounce then
 		-- Flung away, into a force field that throws them straight back
 		local stamp = {}
@@ -1434,7 +1553,12 @@ local function knockBack(attacker, victim, spec, direction)
 		push(attacker, direction * 3, CONFIG.SuspendTime, true)
 	elseif (spec.Push or 0) > 0 or (spec.Lift or 0) > 0 then
 		local lift = spec.Lift or 0
-		push(victim, direction * spec.Push + Vector3.new(0, lift, 0), spec.KnockDown and 0.28 or 0.12, lift > 0)
+		local time = spec.PushTime or spec.KnockDown and 0.28 or 0.12
+		local speed = spec.Push
+		if spec.Far then
+			speed *= safeThrow(victim.root.Position, direction, speed * (time + 0.35))
+		end
+		push(victim, direction * speed + Vector3.new(0, lift, 0), time, lift > 0)
 	end
 end
 
@@ -1453,6 +1577,9 @@ local function resolveHit(attacker, victim, move, index)
 	local now = os.clock()
 	local power = move.Damages[index]
 	local spec = Styles.effect(move, index)
+	if spec.Release and attacker.style.Kinetic then
+		power += spec.Release * math.min(1, attacker.charge / attacker.style.Kinetic)
+	end
 	local function report(result, damage)
 		broadcast(victim.root.Position, nil, "Hit", attacker.model, victim.model, move.Id, result, damage or 0, index)
 	end
@@ -1494,6 +1621,10 @@ local function resolveHit(attacker, victim, move, index)
 		attacker.humanoid.Health = math.min(attacker.humanoid.MaxHealth, attacker.humanoid.Health + spec.Drain)
 	end
 	report("Hit", power)
+	if attacker.style.Kinetic then
+		setCharge(attacker, spec.Release and 0 or attacker.charge + 1)
+		attacker.chargedUntil = now + CONFIG.ChargeTime
+	end
 	if armored then
 		return
 	end
@@ -1505,7 +1636,7 @@ local function resolveHit(attacker, victim, move, index)
 		setSoul(victim, nil)
 	end
 	knockBack(attacker, victim, spec, directionBetween(attacker, victim))
-	if spec.KnockDown or victim.comboHits >= CONFIG.MaxComboHits then
+	if spec.KnockDown or victim.comboHits >= (attacker.style.ComboLimit or CONFIG.MaxComboHits) then
 		setSoul(victim, nil)
 		victim.comboHits = 0
 		victim.protectedUntil = now + CONFIG.WakeUpProtection
@@ -1524,7 +1655,7 @@ local function checkTarget(fighter, move, claimed)
 	local reach = move.Seek + CONFIG.TargetSlack
 	local best, bestDistance
 	for model, other in pairs(fighters) do
-		if other ~= fighter and isActive(other) and (model == claimed or not fighter.session) then
+		if other ~= fighter and isActive(other) and (model == claimed or claimed == nil and not fighter.session) then
 			local distance = (other.root.Position - fighter.root.Position).Magnitude
 			if distance <= reach and (not best or distance < bestDistance)
 				and Hitbox.isClear(fighter.root.Position, other.root.Position, fighters) then
@@ -1615,6 +1746,10 @@ local function startMove(fighter, move, claimed)
 				and (target.root.Position - fighter.root.Position).Magnitude <= move.Seek + CONFIG.TargetSlack * 2 then
 				table.insert(victims, target)
 			end
+			local first = table.find(victims, target) -- the one he aimed at decides where they go
+			if first then
+				victims[1], victims[first] = victims[first], victims[1]
+			end
 			for _, victim in ipairs(victims) do
 				resolveHit(fighter, victim, move, index)
 				if fighter.action ~= action then
@@ -1662,6 +1797,9 @@ function CombatService.attack(fighter, kind, inAir, launch, target)
 	end
 	local move, index = Styles.nextLight(fighter.style, fighter.chainIndex, inAir, launch)
 	fighter.chainIndex = index
+	if index == 1 then
+		fighter.visited = {}
+	end
 	fighter.chainInAir = inAir
 	fighter.chainUntil = now + move.Length + CONFIG.ComboReset
 	startMove(fighter, move, target)
@@ -1683,6 +1821,9 @@ local function update(dt)
 			fighter.stunnedUntil = 0
 			setSoul(fighter, nil)
 			model:SetAttribute("Stunned", false)
+		end
+		if fighter.charge > 0 and now >= fighter.chargedUntil then
+			setCharge(fighter, 0)
 		end
 		if fighter.soulOut and fighter.humanoid.Health <= 0 then
 			setSoul(fighter, nil)
@@ -2224,6 +2365,9 @@ end
 
 function WorldService.init()
 	local world = workspace:FindFirstChild("QuaternityWorld") or WorldBuilder.build()
+	if not world:FindFirstChild("Props") then
+		WorldBuilder.addProps(world) -- plazas built before props existed
+	end
 	for _, point in ipairs(world:WaitForChild("SpawnPoints"):GetChildren()) do
 		if point:IsA("SpawnLocation") then
 			table.insert(spawnPoints, point)
@@ -2283,6 +2427,37 @@ local function part(parent, name, size, cframe, color, material, class)
 	return p
 end
 
+-- Loose things to throw around. Anything tagged "Liftable" goes up in Kapri's heavy.
+function WorldBuilder.addProps(world)
+	local props = Instance.new("Folder")
+	props.Name = "Props"
+	local roll = 0
+	local function between(low, high) -- scattered, but the same plaza every time
+		roll += 1
+		return low + (high - low) * (math.sin(roll * 12.9898) * 43758.5453 % 1)
+	end
+	for i = 1, 24 do
+		-- Four groups, clear of the spawn pads and of the ways between the shrines
+		local angle = (i % 4) * math.pi / 2 + between(-0.35, 0.35)
+		local radius = i % 8 < 4 and between(15, 20) or between(46, 56)
+		local at = CFrame.new(math.cos(angle) * radius, 2, math.sin(angle) * radius) * CFrame.Angles(0, between(0, 6), 0)
+		local prop
+		if i % 3 == 0 then
+			local size = between(2, 3)
+			prop = part(props, "Crate", Vector3.one * size, at * CFrame.new(0, size / 2, 0), Color3.fromRGB(128, 94, 62), Enum.Material.WoodPlanks)
+		elseif i % 3 == 1 then
+			local size = Vector3.new(between(2, 4), between(1.4, 2.4), between(2, 3.4))
+			prop = part(props, "Rock", size, at * CFrame.new(0, size.Y / 2 - 0.3, 0) * CFrame.Angles(0.12, 0, 0.1), STONE)
+		else
+			prop = part(props, "Barrel", Vector3.new(3, 2, 2), at * CFrame.new(0, 1.5, 0) * CFrame.Angles(0, 0, math.pi / 2),
+				Color3.fromRGB(92, 98, 112), Enum.Material.Metal)
+			prop.Shape = Enum.PartType.Cylinder
+		end
+		prop:AddTag("Liftable")
+	end
+	props.Parent = world
+end
+
 function WorldBuilder.build()
 	local world = Instance.new("Model")
 	world.Name = "QuaternityWorld"
@@ -2340,6 +2515,7 @@ function WorldBuilder.build()
 		part(course, "DashPlatform", Vector3.new(14, 2, 14), CFrame.new(6 + i * 36, 62, -150), STONE)
 	end
 
+	WorldBuilder.addProps(world)
 	world.Parent = workspace
 	return world
 end
@@ -2870,13 +3046,23 @@ local function swing(model, move)
 			at(hitTime - 0.03, function()
 				CombatEffects.claws(root, move.Swings[1][2] == "ClawL", color)
 			end)
-		elseif move.Fx == "Speed" and #move.Hits == 4 then
-			at(hitTime, function() -- the drag leaves copies of him behind
-				CombatEffects.afterimage(model, color, 0.3, root.CFrame)
-			end)
 		end
 	end
-	if move.Missiles then
+	if move.Quake then
+		CombatEffects.quake(root, move, color, glow, function()
+			return AnimationController.currentMove(model) == move
+		end)
+		at(move.Hits[2], function()
+			Sounds.play("Quake", root.Position)
+		end)
+		for t = 0, move.Length, 0.1 do -- a rumble on the way up, the crash, then aftershocks
+			at(t, function()
+				local distance = (workspace.CurrentCamera.CFrame.Position - root.Position).Magnitude
+				local strength = t < move.Hits[2] and 0.3 or 1.1 - (t - move.Hits[2]) * 0.6
+				CameraController.shake(strength * math.clamp(1.3 - distance / 110, 0, 1))
+			end)
+		end
+	elseif move.Missiles then
 		CombatEffects.charge(root, move.Hits[1], color, glow)
 	elseif move.Burst then
 		at(move.Hits[#move.Hits], function()
@@ -3026,6 +3212,19 @@ local function updateLooks()
 				trail.Enabled = swinging
 			end
 		end
+		local charge = model:GetAttribute("Charge") or 0
+		if charge ~= look.charge then
+			if charge > 0 and not look.energy then
+				look.energy = CombatEffects.addEnergy(model, color, glow)
+			end
+			if look.energy then
+				look.energy.set(charge)
+			end
+			-- Kept for a moment, so the release can be drawn as big as the charge was
+			task.delay(charge == 0 and 0.3 or 0, function()
+				look.charge = charge
+			end)
+		end
 		local puller = Characters.get(model:GetAttribute("SoulOut"))
 		if puller and not look.soul then
 			look.soul = CombatEffects.addSoul(model, puller.AuraColor)
@@ -3083,6 +3282,18 @@ function onEvent.Field(attacker, position, direction)
 	end
 end
 
+-- Amani has run someone across the map
+function onEvent.Run(attacker, victim, from, to)
+	if attacker and victim then
+		local color, glow = colorsOf(attacker)
+		if body and attacker == body.model then
+			turnTo(flat(to - from))
+		end
+		CombatEffects.run(attacker, from, to, color, glow)
+		Sounds.play("HeavySwing", from)
+	end
+end
+
 -- Kapri took someone with him: from and to hold { him, them }
 function onEvent.Warp(attacker, from, to)
 	if attacker then
@@ -3136,8 +3347,10 @@ function onEvent.Hit(attacker, victim, moveId, result, damage, index)
 		if not armored then
 			local spec = Styles.effect(move, index)
 			local lifted = spec.Hold and spec.Hold[1] > 0 or move.On ~= nil or move.Fx == "Telekinesis" and spec.Hold
-			local thrown = lifted or spec.Warp or spec.Launch or spec.Suspend or spec.Slam or spec.Bounce or spec.KnockDown
-			if spec.Soul or (soul and not spec.Slam) then
+			local thrown = lifted or spec.Warp or spec.Launch or spec.Suspend or spec.Slam or spec.Bounce or spec.Run or spec.KnockDown
+			if spec.Pin then
+				AnimationController.react(victim, "Pinned", move.Stun)
+			elseif spec.Soul or (soul and not spec.Slam) then
 				AnimationController.react(victim, "Limp", move.Stun)
 			else
 				AnimationController.react(victim, thrown and "Launched" or "Hurt", thrown and move.Stun or math.min(move.Stun, 0.35))
@@ -3160,6 +3373,20 @@ function onEvent.Hit(attacker, victim, moveId, result, damage, index)
 		end
 		if spec.Slam then
 			CombatEffects.slam(root, color, glow)
+		elseif spec.Far then
+			CombatEffects.thrown(root, color)
+			CombatEffects.slam(root, color, glow, 2.5)
+		end
+		if move.Fx == "Speed" then
+			-- Kinetic energy: a pressure wave through whatever he hits, stronger as it builds up
+			local charge = attacker:GetAttribute("Charge") or 0
+			local push = root.Position - attackerRoot.Position
+			if spec.Release then
+				CombatEffects.release(root.Position, push, color, glow, looks[attacker] and looks[attacker].charge or charge)
+				Sounds.play("Burst", point)
+			else
+				CombatEffects.kinetic(root.Position, push, color, glow, charge)
+			end
 		end
 		Sounds.play(move.Heavy and "HeavyHit" or "Hit", point)
 		if #move.Damages <= 2 then -- a barrage would freeze itself
@@ -3280,6 +3507,9 @@ function CombatController.start()
 		end
 		if look and look.soul then
 			look.soul.finish(false)
+		end
+		if look and look.energy then
+			look.energy.remove()
 		end
 		looks[model] = nil
 	end)
@@ -3889,6 +4119,7 @@ add("StarterPlayerScripts/QuaternityClient/Effects", "CombatEffects", "ModuleScr
 -- Everything you see when fighters clash: sparks, crackling bolts, shockwaves,
 -- shields, blinks and damage numbers. All built from Roblox's own parts.
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
@@ -4217,6 +4448,184 @@ function CombatEffects.streak(from, to, glow)
 	end
 end
 
+-- Amani: a wave of pressure through the target, in the direction of the hit
+function CombatEffects.kinetic(position, direction, color, glow, charge)
+	local along = direction.Magnitude > 0.1 and CFrame.lookAt(position, position + direction) or CFrame.new(position)
+	along *= CFrame.Angles(math.pi / 2, 0, 0)
+	ring(along, glow, 2.5 + charge * 3, 0.22, 0.5 + charge * 0.4)
+	if not low() then
+		ring(along * CFrame.new(0, -2.5, 0), color, 4 + charge * 4, 0.28, 0.4)
+	end
+end
+
+-- Everything he stored, let go at once
+function CombatEffects.release(position, direction, color, glow, charge)
+	local strong = deep(color)
+	ball(position, strong, 5 + charge * 8, 0.35, Enum.Material.Neon)
+	crackle(position, glow, 5 + math.floor(charge * 8), 6 + charge * 8)
+	local along = direction.Magnitude > 0.1 and CFrame.lookAt(position, position + direction) or CFrame.new(position)
+	along *= CFrame.Angles(math.pi / 2, 0, 0)
+	for i = 0, low() and 0 or 2 do
+		ring(along * CFrame.new(0, -i * 5, 0), i == 1 and glow or strong, (6 + charge * 9) * (1 - i * 0.2), 0.35 + i * 0.08, 1.2)
+	end
+	ring(CFrame.new(position - Vector3.new(0, 2.5, 0)), glow, 8 + charge * 14, 0.5, 1.2)
+end
+
+-- The charge itself: his whole body lights up as it builds
+function CombatEffects.addEnergy(model, color, glow)
+	local light = Instance.new("Highlight")
+	light.Name = "KineticEnergy"
+	light.Adornee = model
+	light.DepthMode = Enum.HighlightDepthMode.Occluded
+	light.FillColor = color
+	light.OutlineColor = glow
+	light.FillTransparency = 1
+	light.OutlineTransparency = 1
+	light.Parent = scene()
+	return {
+		set = function(charge)
+			tween(light, 0.12, { FillTransparency = 1 - charge * 0.45, OutlineTransparency = 1 - charge * 0.8 })
+		end,
+		remove = function()
+			light:Destroy()
+		end,
+	}
+end
+
+-- A run across the map: copies of him strung out along the way, and a wake behind
+function CombatEffects.run(model, from, to, color, glow)
+	local facing = CFrame.lookAt(from, to)
+	local count = low() and 0 or 5
+	for i = 0, count - 1 do
+		task.delay(i * 0.05, ghost, model, color, 0.35, facing + (to - from) * (i / count))
+	end
+	CombatEffects.streak(from, to, glow)
+	local along = facing * CFrame.Angles(math.pi / 2, 0, 0)
+	ring(along, glow, 6, 0.3, 0.9)
+	task.delay(0.3, function()
+		ring(along + (to - from), glow, 7, 0.3, 0.9)
+		sparks(to - Vector3.new(0, 2.5, 0), color, 16, 40, 1)
+	end)
+end
+
+-- Kapri: a trail behind someone he has thrown
+function CombatEffects.thrown(root, color)
+	local a, b = Instance.new("Attachment"), Instance.new("Attachment")
+	a.Position, b.Position = Vector3.new(0, 1.2, 0), Vector3.new(0, -1.2, 0)
+	a.Parent, b.Parent = root, root
+	local trail = Instance.new("Trail")
+	trail.Attachment0, trail.Attachment1 = a, b
+	trail.Color = ColorSequence.new(deep(color))
+	trail.Transparency = NumberSequence.new(0.2, 1)
+	trail.LightEmission = 0.5
+	trail.Lifetime = 0.5
+	trail.FaceCamera = true
+	trail.Parent = root
+	for _, instance in ipairs({ trail, a, b }) do
+		removeAfter(instance, 1.8)
+	end
+end
+
+-- Kapri's heavy: slabs of the ground and every loose object around him rise, crash down
+-- and stay pressed there, trembling. Map objects are only moved on this device and always
+-- end up exactly where they were.
+local lifted = {} -- objects already in the air, so two quakes don't fight over them
+
+function CombatEffects.quake(root, move, color, glow, isGoing)
+	local centre = root.Position
+	local radius = move.Radius
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.RespectCanCollide = true
+	local ignore = CollectionService:GetTagged("Fighter")
+	for _, prop in ipairs(CollectionService:GetTagged("Liftable")) do
+		table.insert(ignore, prop)
+	end
+	params.FilterDescendantsInstances = ignore
+
+	local pieces = {} -- { part, resting CFrame, height, spin, is a map object, could collide }
+	local rubble = Instance.new("Folder")
+	rubble.Name = "Rubble"
+	rubble.Parent = scene()
+	for i = 1, low() and 6 or 18 do
+		local angle = i * 2.4 -- spreads them evenly without lining up
+		local out = radius * math.sqrt(i / 18) * 0.95 + 2
+		local from = centre + Vector3.new(math.cos(angle) * out, 2, math.sin(angle) * out)
+		local ground = workspace:Raycast(from, Vector3.new(0, -14, 0), params)
+		if ground then
+			local size = Vector3.new(random:NextNumber(2, 4.5), random:NextNumber(0.8, 1.8), random:NextNumber(2, 4.5))
+			local rest = CFrame.new(ground.Position - Vector3.new(0, size.Y * 0.35, 0)) * CFrame.Angles(0, angle, 0)
+			local slab = newPart("Slab", rest, size)
+			slab.Transparency = 0
+			slab.Material = ground.Material
+			slab.Color = ground.Instance.Color:Lerp(Color3.new(), 0.15)
+			slab.Parent = rubble
+			table.insert(pieces, { slab, rest, random:NextNumber(7, 15), random:NextNumber(-1.2, 1.2), false })
+		end
+	end
+	for _, prop in ipairs(CollectionService:GetTagged("Liftable")) do
+		if prop:IsA("BasePart") and not lifted[prop] and (prop.Position - centre).Magnitude <= radius + 4 then
+			lifted[prop] = true
+			table.insert(pieces, { prop, prop.CFrame, random:NextNumber(9, 16), random:NextNumber(-1.5, 1.5), true, prop.CanCollide })
+			prop.CanCollide = false
+		end
+	end
+
+	local lift, slam = move.Hits[1] - 0.2, move.Hits[2]
+	local finish = move.Length + 0.3
+	task.spawn(function()
+		local began = os.clock()
+		local fell, cancelledAt
+		local height = 0 -- 0 on the ground, 1 all the way up
+		while true do
+			local t = os.clock() - began
+			if t < slam and not cancelledAt and not isGoing() then
+				cancelledAt = t -- interrupted: everything just drops
+			end
+			if t >= (cancelledAt and cancelledAt + 0.4 or finish) then
+				break
+			end
+			if cancelledAt then
+				height = math.max(0, height - 0.12)
+			elseif t < slam - 0.08 then
+				local up = math.clamp((t - lift) / 0.35, 0, 1)
+				height = 1 - (1 - up) ^ 3
+			else
+				height = math.max(0, 1 - (t - slam + 0.08) / 0.08)
+			end
+			if t >= slam and not fell and not cancelledAt then
+				fell = true
+				local floor = centre - Vector3.new(0, 2.6, 0)
+				ring(CFrame.new(floor), glow, radius, 0.45, 2)
+				ring(CFrame.new(floor), deep(color), radius * 0.7, 0.6, 1.5)
+				for i = 1, low() and 5 or 14 do
+					local angle = i / 14 * math.pi * 2 + random:NextNumber(-0.2, 0.2)
+					local direction = Vector3.new(math.cos(angle), 0.02, math.sin(angle))
+					bolt(floor + direction * 3, floor + direction * radius * random:NextNumber(0.6, 1), i % 2 == 0 and glow or deep(color), 0.7)
+				end
+			end
+			local tremble = fell and 0.14 * math.max(0, 1 - (t - slam) / (finish - slam)) or 0
+			for _, piece in ipairs(pieces) do
+				local sway = math.sin(t * 6 + piece[3]) * 0.4 * height
+				local shake = Vector3.new(random:NextNumber(-1, 1), random:NextNumber(0, 1), random:NextNumber(-1, 1)) * tremble
+				piece[1].CFrame = CFrame.new(Vector3.new(0, piece[3] * height + sway, 0) + shake) * piece[2]
+					* CFrame.Angles(piece[4] * height, 0, piece[4] * height * 0.6)
+			end
+			task.wait()
+		end
+		for _, piece in ipairs(pieces) do
+			if piece[5] then
+				piece[1].CFrame = piece[2]
+				piece[1].CanCollide = piece[6]
+				lifted[piece[1]] = nil
+			else
+				tween(piece[1], 0.6, { Transparency = 1 })
+			end
+		end
+		removeAfter(rubble, 0.7)
+	end)
+end
+
 -- Khalil: a soul torn out of its body. It hangs above the body, tied to it by a thread
 -- of light, takes the hits, and goes back in when finish is called.
 function CombatEffects.addSoul(model, color)
@@ -4372,14 +4781,15 @@ function CombatEffects.field(position, direction, color)
 end
 
 -- Someone hits the floor: cracks, sparks and a ring where they land
-function CombatEffects.slam(root, color, glow)
+-- wait: how long they may take to land
+function CombatEffects.slam(root, color, glow, wait)
 	task.spawn(function()
 		local began = os.clock()
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Exclude
 		params.FilterDescendantsInstances = { root.Parent, scene() }
 		params.RespectCanCollide = true
-		while os.clock() - began < 0.35 and root.Parent do
+		while os.clock() - began < (wait or 0.35) and root.Parent do
 			local ground = workspace:Raycast(root.Position, Vector3.new(0, -5, 0), params)
 			if ground then
 				local at = ground.Position + Vector3.new(0, 0.15, 0)
@@ -4671,6 +5081,7 @@ local SOUNDS = {
 	GuardBreak = { { BUILT_IN .. "glassbreak.wav", 0.6, 0.9 }, { BUILT_IN .. "bass.wav", 0.4, 1 } },
 	Dodge = { { BUILT_IN .. "swoosh.wav", 0.3, 2 } },
 	Blink = { { BUILT_IN .. "swordslash.wav", 0.3, 1.8 } },
+	Quake = { { BUILT_IN .. "impact_explosion_03.mp3", 0.9, 0.6 }, { BUILT_IN .. "bass.wav", 0.8, 0.6 } },
 	Burst = { { BUILT_IN .. "impact_explosion_03.mp3", 0.4, 1.3 } },
 }
 

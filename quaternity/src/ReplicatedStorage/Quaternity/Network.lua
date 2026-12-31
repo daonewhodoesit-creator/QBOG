@@ -11,7 +11,7 @@ local DEFINITIONS = {
 	MoveAction = "RemoteEvent",
 	-- client -> server ("Light" | "Heavy", inAir, launch, target model or nil) or ("Block", on)
 	CombatAction = "RemoteEvent",
-	-- server -> client ("Swing" | "Hit" | "Push" | "Blink" | "Field" | "Warp" | "Missiles"), see CombatController
+	-- server -> client ("Swing" | "Hit" | "Push" | "Blink" | "Field" | "Warp" | "Run" | "Missiles"), see CombatController
 	CombatEvent = "RemoteEvent",
 	-- server -> client (kind, player). Cosmetic only, so it may be dropped under load.
 	MoveEffect = "UnreliableRemoteEvent",

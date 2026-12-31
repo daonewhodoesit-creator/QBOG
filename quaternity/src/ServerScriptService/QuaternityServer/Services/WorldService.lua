@@ -31,6 +31,9 @@ end
 
 function WorldService.init()
 	local world = workspace:FindFirstChild("QuaternityWorld") or WorldBuilder.build()
+	if not world:FindFirstChild("Props") then
+		WorldBuilder.addProps(world) -- plazas built before props existed
+	end
 	for _, point in ipairs(world:WaitForChild("SpawnPoints"):GetChildren()) do
 		if point:IsA("SpawnLocation") then
 			table.insert(spawnPoints, point)

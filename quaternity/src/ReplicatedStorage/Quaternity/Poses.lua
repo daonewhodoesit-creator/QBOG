@@ -91,8 +91,12 @@ Poses.GrabLift = with(LUNGE, { LT = { -2, 8, 0, 0, -0.2, 0 }, UT = { 4, 14, 0 },
 -- A body with its soul pulled out
 Poses.Limp = { LT = { -6, 0, 0, 0, -0.25, 0 }, UT = { -28, 0, 5 }, H = { -38, 0, 12 }, RUA = { 22, 0, 6 }, RLA = { 8, 0, 0 }, LUA = { 22, 0, -6 }, LLA = { 8, 0, 0 }, RUL = { 16, 0, 4 }, RLL = { -24, 0, 0 }, LUL = { 10, 0, -4 }, LLL = { -18, 0, 0 } }
 
+-- Flat on their back, unable to get up
+Poses.Pinned = { LT = { 84, 0, 0, 0, -2, 0 }, UT = { 0, 0, 0 }, H = { -10, 0, 0 }, RUA = { 20, 0, 70 }, RLA = { 20, 0, 0 }, LUA = { 20, 0, -70 }, LLA = { 20, 0, 0 }, RUL = { 0, 0, 12 }, RLL = { -8, 0, 0 }, LUL = { 0, 0, -12 }, LLL = { -8, 0, 0 } }
+
 -- Guards ---------------------------------------------------------------
-Poses.KapriGuard = { UT = { 0, 14, 0 }, H = { -4, -12, 0 }, RUA = { 96, 0, 10 }, RLA = { 6, 0, 0 }, RH = { 62, 0, 0 } }
+-- One hand out is all he needs
+Poses.KapriGuard = { UT = { 0, 22, 0 }, H = { -4, -20, 0 }, RUA = { 96, 0, 16 }, RLA = { 2, 0, 0 }, RH = { 66, 0, 0 }, LUA = { -8, 0, -8 }, LLA = { 12, 0, 0 } }
 Poses.AmaniGuard = { LT = { 0, 20, 0, 0, -0.25, 0 }, UT = { -10, 12, 0 }, H = { 4, -28, 0 }, RUA = { 78, 0, -10 }, RLA = { 118, 0, 0 }, LUA = { 88, 0, 4 }, LLA = { 105, 0, 0 } }
 Poses.KhalilGuard = { UT = { 4, 0, 0 }, H = { -6, 0, 0 }, RUA = { 82, 0, -26 }, RLA = { 48, 0, 0 }, RH = { 45, 0, 0 }, LUA = { 82, 0, 26 }, LLA = { 48, 0, 0 }, LH = { 45, 0, 0 } }
 Poses.JeremiahGuard = { LT = { 0, 0, 0, 0, -0.3, 0 }, UT = { -10, 0, 0 }, H = { 4, 0, 0 }, RUA = { 28, 0, 58 }, RLA = { 62, 0, 0 }, RH = { -20, 0, 0 }, LUA = { 28, 0, -58 }, LLA = { 62, 0, 0 }, LH = { -20, 0, 0 } }

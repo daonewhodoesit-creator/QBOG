@@ -2,10 +2,11 @@
 -- Teleportation and telekinesis. Every hit comes from somewhere else: face, back,
 -- ribs, legs. Then he takes you with him: both of you vanish and reappear high in the
 -- air, where he teleports you around the sky and crushes you without touching you.
+-- Then he throws you out of it. His block is one raised hand that stops every side.
 -- Perfect block: freezes the attacker in midair.
 return {
 	Guard = 55,
-	Block = { Pose = "KapriGuard" },
+	Block = { Pose = "KapriGuard", AllAround = true },
 	PerfectBlock = "Freeze",
 	Light = {
 		-- Kick to the face, strike to the back, knee to the ribs, sweep at the legs
@@ -28,12 +29,12 @@ return {
 		{ Damage = { 1, 2 }, Hits = { 0.14, 0.36 }, Length = 0.5, Range = 12, Seek = 20, Stun = 1, Hold = { 0, 0.7 }, Fx = "Telekinesis",
 			On = { { Warp = { 14, 3, 0 }, Gap = 8 } },
 			Swings = { { "Grip", "Grip" }, { "KapriGuard", "Crush" } } },
-		-- Swings his hand down: thrown out of the sky
-		{ Damage = 6, Hits = { 0.2 }, Length = 0.7, Range = 14, Seek = 20, Stun = 1.1, Slam = true, Push = 0, KnockDown = true, Heavy = true, Fx = "Telekinesis",
-			Swings = { { "Lift", "PressDown" } } },
+		-- Throws them out of the sky, into the distance
+		{ Damage = 6, Hits = { 0.26 }, Length = 0.75, Range = 14, Seek = 20, Stun = 1.4, Push = 130, Lift = 8, PushTime = 0.4, Far = true, KnockDown = true, Heavy = true, Fx = "Telekinesis",
+			Swings = { { "ThrowWind", "Throw" } } },
 	},
-	-- Freezes them, then hurls them across the map
-	Heavy = { Damage = { 3, 10 }, Hits = { 0.28, 0.68 }, Length = 1, Range = 20, Width = 9, Seek = 20, Stun = 0.95, Push = 100, Lift = 12, KnockDown = true, Heavy = true,
-		On = { { Hold = { 5, 0.6 } } }, GuardDamage = 2, Cooldown = 4, Fx = "Telekinesis",
-		Swings = { { "LiftWind", "Crush" }, { "ThrowWind", "Throw" } } },
+	-- Everyone and everything around him goes up, comes down, and stays down
+	Heavy = { Damage = { 2, 8, 1, 2 }, Hits = { 0.42, 0.95, 1.2, 1.45 }, Length = 1.7, Radius = 28, Stun = 0.8, Pin = true, KnockDown = true, Heavy = true, Quake = true,
+		On = { { Hold = { 12, 0.7 } }, { Slam = true }, { Pin = true } }, GuardDamage = 2, Cooldown = 8, Fx = "Telekinesis",
+		Swings = { { "LiftWind", "Lift" }, { "Lift", "PressDown" }, { "PressDown", "PressDown" }, { "PressDown", "PressDown" } } },
 }

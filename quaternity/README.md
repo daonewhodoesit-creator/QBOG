@@ -143,16 +143,18 @@ Each combo is built from that character's powers and how they fight in the book.
 
 | | Light chain | Air | Heavy | Perfect block |
 |---|---|---|---|---|
-| Kapri | Teleports around them hitting face, back, ribs and legs, then teleports both of them into the sky and carries on up there | Teleport kick, teleports them across the sky and crushes them from a distance, teleport strike, does it again the other way, hurls them down | Freezes them from 20 studs, then hurls them | Freezes the attacker in midair |
-| Amani | Four hits from four sides, a 5-punch barrage, then grabs them and drags them at full speed | Four hits from four sides, axe kick | Rush straight through, hitting 3 times | Slips behind the attacker |
+| Kapri | Teleports around them hitting face, back, ribs and legs, then teleports both of them into the sky and carries on up there | Teleport kick, teleports them across the sky and crushes them from a distance, does both again the other way, then throws them into the distance | Lifts everyone and every loose object within 28 studs, slams it all down and pins it there | Freezes the attacker in midair |
+| Amani | Hits from every side, runs them to another part of the map and does it again there, three times over (28 hits), then a barrage and a release of all his kinetic energy | Four hits from four sides, axe kick | Rush straight through, hitting 3 times | Slips behind the attacker |
 | Khalil | Two hooks, a knee, then tears the soul out of their body (heals 4) and flies up to fight it | Hits the soul from every side, a 5-hit barrage, then blasts it back down into the body | Soul bomb that splits into 5 homing pieces shared between everyone in front | Absorbs the hit and heals 10 |
 | Jeremiah | Two wide claw swipes, a punch into a force field that bounces them back, then both fists from above | Two claws, then smashes them down | Grabs, lifts and slams: can't be flinched, breaks guards | Force field bursts and throws everyone back |
 
 - Keep holding attack: Kapri's and Khalil's ground combos lead straight into their air combos. Hits on a pulled-out soul hurt its owner, and it goes back when the combo ends.
+- Amani's hits store kinetic energy (his body lights up). His last ground hit, last air hit and heavy spend it for up to 6 extra damage.
+- Kapri's heavy moves any anchored part tagged `Liftable`, on each player's screen only, and puts it back exactly. The plaza's crates, rocks and barrels have the tag; add it to your own.
 - Teleports and streaks only reach a blind spot when the target is already stunned. A raised guard is met head on, so blocking works.
-- Raising your guard turns you to the nearest fighter. Blocking stops hits from the front (Jeremiah's force field covers every side) but drains the white guard bar. An empty guard breaks.
+- Raising your guard turns you to the nearest fighter. Blocking stops hits from the front (Kapri's raised hand and Jeremiah's force field cover every side) but drains the white guard bar. An empty guard breaks.
 - Dashing dodges attacks for 0.22 s and drops your block.
-- Knockdowns give 1.1 s of protection, and 16 hits in a row always frees the victim, so no combo is endless.
+- Knockdowns give 1.1 s of protection, and 16 hits in a row (32 against Amani's small, fast ones) always frees the victim, so no combo is endless.
 - To change an attack, edit `Styles/<Name>`. To change a rule for everyone, edit `CombatConfig`.
 
 ## 3. Install order

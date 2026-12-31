@@ -26,6 +26,37 @@ local function part(parent, name, size, cframe, color, material, class)
 	return p
 end
 
+-- Loose things to throw around. Anything tagged "Liftable" goes up in Kapri's heavy.
+function WorldBuilder.addProps(world)
+	local props = Instance.new("Folder")
+	props.Name = "Props"
+	local roll = 0
+	local function between(low, high) -- scattered, but the same plaza every time
+		roll += 1
+		return low + (high - low) * (math.sin(roll * 12.9898) * 43758.5453 % 1)
+	end
+	for i = 1, 24 do
+		-- Four groups, clear of the spawn pads and of the ways between the shrines
+		local angle = (i % 4) * math.pi / 2 + between(-0.35, 0.35)
+		local radius = i % 8 < 4 and between(15, 20) or between(46, 56)
+		local at = CFrame.new(math.cos(angle) * radius, 2, math.sin(angle) * radius) * CFrame.Angles(0, between(0, 6), 0)
+		local prop
+		if i % 3 == 0 then
+			local size = between(2, 3)
+			prop = part(props, "Crate", Vector3.one * size, at * CFrame.new(0, size / 2, 0), Color3.fromRGB(128, 94, 62), Enum.Material.WoodPlanks)
+		elseif i % 3 == 1 then
+			local size = Vector3.new(between(2, 4), between(1.4, 2.4), between(2, 3.4))
+			prop = part(props, "Rock", size, at * CFrame.new(0, size.Y / 2 - 0.3, 0) * CFrame.Angles(0.12, 0, 0.1), STONE)
+		else
+			prop = part(props, "Barrel", Vector3.new(3, 2, 2), at * CFrame.new(0, 1.5, 0) * CFrame.Angles(0, 0, math.pi / 2),
+				Color3.fromRGB(92, 98, 112), Enum.Material.Metal)
+			prop.Shape = Enum.PartType.Cylinder
+		end
+		prop:AddTag("Liftable")
+	end
+	props.Parent = world
+end
+
 function WorldBuilder.build()
 	local world = Instance.new("Model")
 	world.Name = "QuaternityWorld"
@@ -83,6 +114,7 @@ function WorldBuilder.build()
 		part(course, "DashPlatform", Vector3.new(14, 2, 14), CFrame.new(6 + i * 36, 62, -150), STONE)
 	end
 
+	WorldBuilder.addProps(world)
 	world.Parent = workspace
 	return world
 end

@@ -2,6 +2,7 @@
 -- Everything you see when fighters clash: sparks, crackling bolts, shockwaves,
 -- shields, blinks and damage numbers. All built from Roblox's own parts.
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
@@ -330,6 +331,184 @@ function CombatEffects.streak(from, to, glow)
 	end
 end
 
+-- Amani: a wave of pressure through the target, in the direction of the hit
+function CombatEffects.kinetic(position, direction, color, glow, charge)
+	local along = direction.Magnitude > 0.1 and CFrame.lookAt(position, position + direction) or CFrame.new(position)
+	along *= CFrame.Angles(math.pi / 2, 0, 0)
+	ring(along, glow, 2.5 + charge * 3, 0.22, 0.5 + charge * 0.4)
+	if not low() then
+		ring(along * CFrame.new(0, -2.5, 0), color, 4 + charge * 4, 0.28, 0.4)
+	end
+end
+
+-- Everything he stored, let go at once
+function CombatEffects.release(position, direction, color, glow, charge)
+	local strong = deep(color)
+	ball(position, strong, 5 + charge * 8, 0.35, Enum.Material.Neon)
+	crackle(position, glow, 5 + math.floor(charge * 8), 6 + charge * 8)
+	local along = direction.Magnitude > 0.1 and CFrame.lookAt(position, position + direction) or CFrame.new(position)
+	along *= CFrame.Angles(math.pi / 2, 0, 0)
+	for i = 0, low() and 0 or 2 do
+		ring(along * CFrame.new(0, -i * 5, 0), i == 1 and glow or strong, (6 + charge * 9) * (1 - i * 0.2), 0.35 + i * 0.08, 1.2)
+	end
+	ring(CFrame.new(position - Vector3.new(0, 2.5, 0)), glow, 8 + charge * 14, 0.5, 1.2)
+end
+
+-- The charge itself: his whole body lights up as it builds
+function CombatEffects.addEnergy(model, color, glow)
+	local light = Instance.new("Highlight")
+	light.Name = "KineticEnergy"
+	light.Adornee = model
+	light.DepthMode = Enum.HighlightDepthMode.Occluded
+	light.FillColor = color
+	light.OutlineColor = glow
+	light.FillTransparency = 1
+	light.OutlineTransparency = 1
+	light.Parent = scene()
+	return {
+		set = function(charge)
+			tween(light, 0.12, { FillTransparency = 1 - charge * 0.45, OutlineTransparency = 1 - charge * 0.8 })
+		end,
+		remove = function()
+			light:Destroy()
+		end,
+	}
+end
+
+-- A run across the map: copies of him strung out along the way, and a wake behind
+function CombatEffects.run(model, from, to, color, glow)
+	local facing = CFrame.lookAt(from, to)
+	local count = low() and 0 or 5
+	for i = 0, count - 1 do
+		task.delay(i * 0.05, ghost, model, color, 0.35, facing + (to - from) * (i / count))
+	end
+	CombatEffects.streak(from, to, glow)
+	local along = facing * CFrame.Angles(math.pi / 2, 0, 0)
+	ring(along, glow, 6, 0.3, 0.9)
+	task.delay(0.3, function()
+		ring(along + (to - from), glow, 7, 0.3, 0.9)
+		sparks(to - Vector3.new(0, 2.5, 0), color, 16, 40, 1)
+	end)
+end
+
+-- Kapri: a trail behind someone he has thrown
+function CombatEffects.thrown(root, color)
+	local a, b = Instance.new("Attachment"), Instance.new("Attachment")
+	a.Position, b.Position = Vector3.new(0, 1.2, 0), Vector3.new(0, -1.2, 0)
+	a.Parent, b.Parent = root, root
+	local trail = Instance.new("Trail")
+	trail.Attachment0, trail.Attachment1 = a, b
+	trail.Color = ColorSequence.new(deep(color))
+	trail.Transparency = NumberSequence.new(0.2, 1)
+	trail.LightEmission = 0.5
+	trail.Lifetime = 0.5
+	trail.FaceCamera = true
+	trail.Parent = root
+	for _, instance in ipairs({ trail, a, b }) do
+		removeAfter(instance, 1.8)
+	end
+end
+
+-- Kapri's heavy: slabs of the ground and every loose object around him rise, crash down
+-- and stay pressed there, trembling. Map objects are only moved on this device and always
+-- end up exactly where they were.
+local lifted = {} -- objects already in the air, so two quakes don't fight over them
+
+function CombatEffects.quake(root, move, color, glow, isGoing)
+	local centre = root.Position
+	local radius = move.Radius
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.RespectCanCollide = true
+	local ignore = CollectionService:GetTagged("Fighter")
+	for _, prop in ipairs(CollectionService:GetTagged("Liftable")) do
+		table.insert(ignore, prop)
+	end
+	params.FilterDescendantsInstances = ignore
+
+	local pieces = {} -- { part, resting CFrame, height, spin, is a map object, could collide }
+	local rubble = Instance.new("Folder")
+	rubble.Name = "Rubble"
+	rubble.Parent = scene()
+	for i = 1, low() and 6 or 18 do
+		local angle = i * 2.4 -- spreads them evenly without lining up
+		local out = radius * math.sqrt(i / 18) * 0.95 + 2
+		local from = centre + Vector3.new(math.cos(angle) * out, 2, math.sin(angle) * out)
+		local ground = workspace:Raycast(from, Vector3.new(0, -14, 0), params)
+		if ground then
+			local size = Vector3.new(random:NextNumber(2, 4.5), random:NextNumber(0.8, 1.8), random:NextNumber(2, 4.5))
+			local rest = CFrame.new(ground.Position - Vector3.new(0, size.Y * 0.35, 0)) * CFrame.Angles(0, angle, 0)
+			local slab = newPart("Slab", rest, size)
+			slab.Transparency = 0
+			slab.Material = ground.Material
+			slab.Color = ground.Instance.Color:Lerp(Color3.new(), 0.15)
+			slab.Parent = rubble
+			table.insert(pieces, { slab, rest, random:NextNumber(7, 15), random:NextNumber(-1.2, 1.2), false })
+		end
+	end
+	for _, prop in ipairs(CollectionService:GetTagged("Liftable")) do
+		if prop:IsA("BasePart") and not lifted[prop] and (prop.Position - centre).Magnitude <= radius + 4 then
+			lifted[prop] = true
+			table.insert(pieces, { prop, prop.CFrame, random:NextNumber(9, 16), random:NextNumber(-1.5, 1.5), true, prop.CanCollide })
+			prop.CanCollide = false
+		end
+	end
+
+	local lift, slam = move.Hits[1] - 0.2, move.Hits[2]
+	local finish = move.Length + 0.3
+	task.spawn(function()
+		local began = os.clock()
+		local fell, cancelledAt
+		local height = 0 -- 0 on the ground, 1 all the way up
+		while true do
+			local t = os.clock() - began
+			if t < slam and not cancelledAt and not isGoing() then
+				cancelledAt = t -- interrupted: everything just drops
+			end
+			if t >= (cancelledAt and cancelledAt + 0.4 or finish) then
+				break
+			end
+			if cancelledAt then
+				height = math.max(0, height - 0.12)
+			elseif t < slam - 0.08 then
+				local up = math.clamp((t - lift) / 0.35, 0, 1)
+				height = 1 - (1 - up) ^ 3
+			else
+				height = math.max(0, 1 - (t - slam + 0.08) / 0.08)
+			end
+			if t >= slam and not fell and not cancelledAt then
+				fell = true
+				local floor = centre - Vector3.new(0, 2.6, 0)
+				ring(CFrame.new(floor), glow, radius, 0.45, 2)
+				ring(CFrame.new(floor), deep(color), radius * 0.7, 0.6, 1.5)
+				for i = 1, low() and 5 or 14 do
+					local angle = i / 14 * math.pi * 2 + random:NextNumber(-0.2, 0.2)
+					local direction = Vector3.new(math.cos(angle), 0.02, math.sin(angle))
+					bolt(floor + direction * 3, floor + direction * radius * random:NextNumber(0.6, 1), i % 2 == 0 and glow or deep(color), 0.7)
+				end
+			end
+			local tremble = fell and 0.14 * math.max(0, 1 - (t - slam) / (finish - slam)) or 0
+			for _, piece in ipairs(pieces) do
+				local sway = math.sin(t * 6 + piece[3]) * 0.4 * height
+				local shake = Vector3.new(random:NextNumber(-1, 1), random:NextNumber(0, 1), random:NextNumber(-1, 1)) * tremble
+				piece[1].CFrame = CFrame.new(Vector3.new(0, piece[3] * height + sway, 0) + shake) * piece[2]
+					* CFrame.Angles(piece[4] * height, 0, piece[4] * height * 0.6)
+			end
+			task.wait()
+		end
+		for _, piece in ipairs(pieces) do
+			if piece[5] then
+				piece[1].CFrame = piece[2]
+				piece[1].CanCollide = piece[6]
+				lifted[piece[1]] = nil
+			else
+				tween(piece[1], 0.6, { Transparency = 1 })
+			end
+		end
+		removeAfter(rubble, 0.7)
+	end)
+end
+
 -- Khalil: a soul torn out of its body. It hangs above the body, tied to it by a thread
 -- of light, takes the hits, and goes back in when finish is called.
 function CombatEffects.addSoul(model, color)
@@ -485,14 +664,15 @@ function CombatEffects.field(position, direction, color)
 end
 
 -- Someone hits the floor: cracks, sparks and a ring where they land
-function CombatEffects.slam(root, color, glow)
+-- wait: how long they may take to land
+function CombatEffects.slam(root, color, glow, wait)
 	task.spawn(function()
 		local began = os.clock()
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Exclude
 		params.FilterDescendantsInstances = { root.Parent, scene() }
 		params.RespectCanCollide = true
-		while os.clock() - began < 0.35 and root.Parent do
+		while os.clock() - began < (wait or 0.35) and root.Parent do
 			local ground = workspace:Raycast(root.Position, Vector3.new(0, -5, 0), params)
 			if ground then
 				local at = ground.Position + Vector3.new(0, 0.15, 0)

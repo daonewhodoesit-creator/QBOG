@@ -287,7 +287,10 @@ local function tag(name)
 	tags[name] = tags[name] or { list = {}, added = event(), removed = event() }
 	return tags[name]
 end
-function methods.AddTag(_, instance, name)
+function methods.AddTag(self, instance, name)
+	if not name then -- Instance:AddTag(name) rather than the service's version
+		instance, name = self, instance
+	end
 	local t = tag(name)
 	if not table.find(t.list, instance) then
 		table.insert(t.list, instance)

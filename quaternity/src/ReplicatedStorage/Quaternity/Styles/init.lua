@@ -19,15 +19,19 @@
 --   Armor       light hits don't interrupt this move        Cooldown  seconds (heavies)
 --   Missiles    throws this many homing shots at Speed instead of hitting directly
 --   Fx          "Telekinesis", "Speed", "Soul" or "Claw": the look of the hits
+--   Release     extra damage at full kinetic charge, which this hit uses up. Every hit adds charge
+--   Quake       lifts and slams everything within Radius: effects for hits 1 and 2
 --   Burst       effect drawn on the last hit: "ring" or "ground"
 --
 -- What a hit does to the victim. On the move itself these are for the last hit;
 -- On = { [hit number] = {...} } sets them for an earlier one (default: held still).
---   Push, Lift  knocked away and up, studs/s     KnockDown  they get wake-up protection
+--   Push, Lift  knocked away and up, studs/s, for PushTime seconds. Far: watch where they land
+--          KnockDown  they get wake-up protection
 --   Hold        { height, seconds } lifted and held in the air
 --   Launch      thrown up, and the attacker goes with them
 --   Suspend     both stay in the air             Slam    driven into the ground (Follow: attacker too)
---   Carry       { speed, seconds } dragged along by the attacker
+--   Run         the attacker carries them off to another part of the map
+--   Pin         pressed flat against the ground for a moment
 --   Bounce      flung away at this speed into a force field that throws them back
 --   Soul        their soul is pulled up out of the body; the attacker flies up after it
 --   Warp        { right, up, forward } attacker and victim teleport there together, Gap studs apart

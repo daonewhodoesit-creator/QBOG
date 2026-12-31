@@ -28,6 +28,8 @@ local combatEvent
 
 local EARLY = 0.03 -- network jitter can bring a well-timed attack in slightly early
 local REPEL_RADIUS = 16
+local RUN_TIME = 0.3 -- Amani crosses the plaza in this long
+local MAX_RUN = 110
 local FREEZE_HEIGHT = 16
 local ABSORB_HEAL = 10
 
@@ -72,6 +74,9 @@ function CombatService.register(model, styleId, session)
 		armorUntil = 0,
 		dodgeUntil = 0,
 		protectedUntil = 0,
+		charge = 0, -- kinetic energy stored by landing hits
+		chargedUntil = 0,
+		visited = {}, -- places this combo has already been carried to
 		comboHits = 0, -- taken in a row without a real chance to act
 		heavyReadyAt = 0,
 		chainIndex = 0,
@@ -244,12 +249,7 @@ local function setSoul(fighter, puller)
 	end
 end
 
--- Both of them vanish and reappear together, stopping short of walls.
-local function warp(attacker, victim, spec)
-	local x, y, z = spec.Warp[1], spec.Warp[2], spec.Warp[3]
-	local facing = CFrame.lookAt(Vector3.zero, directionBetween(attacker, victim))
-	local fromAttacker, fromVictim = attacker.root.Position, victim.root.Position
-	local travel = facing:VectorToWorldSpace(Vector3.new(x, y, -z))
+local function ignoreFighters()
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.RespectCanCollide = true
@@ -258,6 +258,16 @@ local function warp(attacker, victim, spec)
 		table.insert(ignore, model)
 	end
 	params.FilterDescendantsInstances = ignore
+	return params
+end
+
+-- Both of them vanish and reappear together, stopping short of walls.
+local function warp(attacker, victim, spec)
+	local x, y, z = spec.Warp[1], spec.Warp[2], spec.Warp[3]
+	local facing = CFrame.lookAt(Vector3.zero, directionBetween(attacker, victim))
+	local fromAttacker, fromVictim = attacker.root.Position, victim.root.Position
+	local travel = facing:VectorToWorldSpace(Vector3.new(x, y, -z))
+	local params = ignoreFighters()
 	local wall = workspace:Raycast(fromVictim, travel, params)
 	if wall then
 		travel = travel.Unit * math.max(0, (wall.Position - fromVictim).Magnitude - 4)
@@ -275,9 +285,84 @@ local function warp(attacker, victim, spec)
 	broadcast(to, nil, "Warp", attacker.model, { fromAttacker, fromVictim }, { to + gap, to })
 end
 
+-- How much of a long throw to use (0-1) so that nobody is thrown off the edge of the map
+local function safeThrow(from, direction, distance)
+	local params = ignoreFighters()
+	local down = Vector3.new(0, -300, 0)
+	if workspace:Raycast(from, down, params) then
+		for _, share in ipairs({ 1, 0.75, 0.5, 0.25 }) do
+			if workspace:Raycast(from + direction * distance * share, down, params) then
+				return share
+			end
+		end
+	end
+	return 1
+end
+
+-- Is there room for two people to run along this line?
+local function isWide(from, travel, params)
+	local side = travel.Unit:Cross(Vector3.yAxis) * 2.5
+	for i = -1, 1 do
+		if workspace:Raycast(from + side * i, travel, params) then
+			return false
+		end
+	end
+	return true
+end
+
+-- Amani carries someone to the nearest part of the map this combo hasn't been to yet:
+-- the middle of the plaza, or in front of one of the gems.
+local function run(attacker, victim)
+	if attacker.followed then -- anyone else caught by the same grab comes along
+		push(victim, attacker.runVelocity, RUN_TIME, true)
+		return
+	end
+	attacker.followed = true
+	local from = attacker.root.Position
+	local params = ignoreFighters()
+	local spots = { Vector3.zero }
+	for _, gem in ipairs(CollectionService:GetTagged("Gem")) do
+		local spot = flat(gem.Position)
+		table.insert(spots, spot - spot.Unit * math.min(26, spot.Magnitude))
+	end
+	local best, bestDistance
+	for _, spot in ipairs(spots) do
+		local offset = flat(spot - from)
+		local distance = offset.Magnitude
+		if distance > 30 and not attacker.visited[spot] and (not best or distance < bestDistance)
+			and isWide(from, offset, params) then
+			best, bestDistance = spot, distance
+		end
+	end
+	local travel
+	if best then
+		attacker.visited[best] = true
+		travel = flat(best - from)
+		travel = travel.Unit * math.min(travel.Magnitude, MAX_RUN)
+	else
+		-- Boxed in or off the plaza: as far as there is floor and nothing in the way
+		local ahead = flat(attacker.root.CFrame.LookVector).Unit
+		local wall = workspace:Raycast(from, ahead * 60, params)
+		local clear = wall and math.max(1, (wall.Position - from).Magnitude - 6) or 60
+		travel = ahead * clear * safeThrow(from, ahead, clear)
+	end
+	local direction = travel.Unit
+	local velocity = travel / RUN_TIME
+	attacker.runVelocity = velocity
+	attacker.holdStamp = nil
+	moveTo(victim, CFrame.lookAt(from + direction * 3.5, from))
+	push(victim, velocity, RUN_TIME, true)
+	push(attacker, velocity, RUN_TIME, true)
+	broadcast(from, nil, "Run", attacker.model, victim.model, from, from + travel)
+end
+
+local function setCharge(fighter, charge)
+	fighter.charge = charge
+	fighter.model:SetAttribute("Charge", fighter.style.Kinetic and math.min(1, charge / fighter.style.Kinetic) or nil)
+end
+
 -- What one hit does to where people are. spec comes from Styles.effect.
 local function knockBack(attacker, victim, spec, direction)
-	local forward = flat(attacker.root.CFrame.LookVector)
 	victim.holdStamp = nil
 	if spec.Launch then
 		local up = Vector3.new(0, CONFIG.LaunchSpeed, 0)
@@ -287,7 +372,12 @@ local function knockBack(attacker, victim, spec, direction)
 			pushThenHold(attacker, up, CONFIG.LaunchTime, CONFIG.SuspendTime)
 		end
 	elseif spec.Warp then
-		warp(attacker, victim, spec)
+		if attacker.followed then -- he can only take one person with him
+			push(victim, Vector3.zero, CONFIG.SuspendTime, true)
+		else
+			attacker.followed = true
+			warp(attacker, victim, spec)
+		end
 	elseif spec.Soul then
 		push(victim, Vector3.zero, 1, true)
 		if not attacker.followed then
@@ -305,10 +395,10 @@ local function knockBack(attacker, victim, spec, direction)
 		else
 			push(victim, Vector3.zero, time, true)
 		end
-	elseif spec.Carry then
-		attacker.holdStamp = nil
-		push(victim, forward * spec.Carry[1] + Vector3.new(0, 1, 0), spec.Carry[2], true)
-		push(attacker, forward * spec.Carry[1], spec.Carry[2], false)
+	elseif spec.Run then
+		run(attacker, victim)
+	elseif spec.Pin then
+		push(victim, Vector3.new(0, -70, 0), 0.3, true)
 	elseif spec.Bounce then
 		-- Flung away, into a force field that throws them straight back
 		local stamp = {}
@@ -332,7 +422,12 @@ local function knockBack(attacker, victim, spec, direction)
 		push(attacker, direction * 3, CONFIG.SuspendTime, true)
 	elseif (spec.Push or 0) > 0 or (spec.Lift or 0) > 0 then
 		local lift = spec.Lift or 0
-		push(victim, direction * spec.Push + Vector3.new(0, lift, 0), spec.KnockDown and 0.28 or 0.12, lift > 0)
+		local time = spec.PushTime or spec.KnockDown and 0.28 or 0.12
+		local speed = spec.Push
+		if spec.Far then
+			speed *= safeThrow(victim.root.Position, direction, speed * (time + 0.35))
+		end
+		push(victim, direction * speed + Vector3.new(0, lift, 0), time, lift > 0)
 	end
 end
 
@@ -351,6 +446,9 @@ local function resolveHit(attacker, victim, move, index)
 	local now = os.clock()
 	local power = move.Damages[index]
 	local spec = Styles.effect(move, index)
+	if spec.Release and attacker.style.Kinetic then
+		power += spec.Release * math.min(1, attacker.charge / attacker.style.Kinetic)
+	end
 	local function report(result, damage)
 		broadcast(victim.root.Position, nil, "Hit", attacker.model, victim.model, move.Id, result, damage or 0, index)
 	end
@@ -392,6 +490,10 @@ local function resolveHit(attacker, victim, move, index)
 		attacker.humanoid.Health = math.min(attacker.humanoid.MaxHealth, attacker.humanoid.Health + spec.Drain)
 	end
 	report("Hit", power)
+	if attacker.style.Kinetic then
+		setCharge(attacker, spec.Release and 0 or attacker.charge + 1)
+		attacker.chargedUntil = now + CONFIG.ChargeTime
+	end
 	if armored then
 		return
 	end
@@ -403,7 +505,7 @@ local function resolveHit(attacker, victim, move, index)
 		setSoul(victim, nil)
 	end
 	knockBack(attacker, victim, spec, directionBetween(attacker, victim))
-	if spec.KnockDown or victim.comboHits >= CONFIG.MaxComboHits then
+	if spec.KnockDown or victim.comboHits >= (attacker.style.ComboLimit or CONFIG.MaxComboHits) then
 		setSoul(victim, nil)
 		victim.comboHits = 0
 		victim.protectedUntil = now + CONFIG.WakeUpProtection
@@ -422,7 +524,7 @@ local function checkTarget(fighter, move, claimed)
 	local reach = move.Seek + CONFIG.TargetSlack
 	local best, bestDistance
 	for model, other in pairs(fighters) do
-		if other ~= fighter and isActive(other) and (model == claimed or not fighter.session) then
+		if other ~= fighter and isActive(other) and (model == claimed or claimed == nil and not fighter.session) then
 			local distance = (other.root.Position - fighter.root.Position).Magnitude
 			if distance <= reach and (not best or distance < bestDistance)
 				and Hitbox.isClear(fighter.root.Position, other.root.Position, fighters) then
@@ -513,6 +615,10 @@ local function startMove(fighter, move, claimed)
 				and (target.root.Position - fighter.root.Position).Magnitude <= move.Seek + CONFIG.TargetSlack * 2 then
 				table.insert(victims, target)
 			end
+			local first = table.find(victims, target) -- the one he aimed at decides where they go
+			if first then
+				victims[1], victims[first] = victims[first], victims[1]
+			end
 			for _, victim in ipairs(victims) do
 				resolveHit(fighter, victim, move, index)
 				if fighter.action ~= action then
@@ -560,6 +666,9 @@ function CombatService.attack(fighter, kind, inAir, launch, target)
 	end
 	local move, index = Styles.nextLight(fighter.style, fighter.chainIndex, inAir, launch)
 	fighter.chainIndex = index
+	if index == 1 then
+		fighter.visited = {}
+	end
 	fighter.chainInAir = inAir
 	fighter.chainUntil = now + move.Length + CONFIG.ComboReset
 	startMove(fighter, move, target)
@@ -581,6 +690,9 @@ local function update(dt)
 			fighter.stunnedUntil = 0
 			setSoul(fighter, nil)
 			model:SetAttribute("Stunned", false)
+		end
+		if fighter.charge > 0 and now >= fighter.chargedUntil then
+			setCharge(fighter, 0)
 		end
 		if fighter.soulOut and fighter.humanoid.Health <= 0 then
 			setSoul(fighter, nil)

@@ -378,6 +378,10 @@ local function total(move)
 	for _, damage in move.Damages do
 		sum += damage
 	end
+	-- Amani's last ground hit comes at full charge
+	if move.Id == "Amani/Light15" then
+		sum += move.Release
+	end
 	return sum
 end
 local IDS = { "Kapri", "Amani", "Khalil", "Jeremiah" }
@@ -412,28 +416,30 @@ test("attack spam is refused, and one early press is buffered", function()
 	end)
 end)
 test("blocking stops damage from the front, not from behind", function()
-	duel("Amani", "Kapri", function(a, b)
+	duel("Amani", "Khalil", function(a, b)
 		combat.setBlocking(b, true)
 		Mock.step(0.5)
 		swing(a)
 		Mock.step(0.3)
-		eq(lost(b), 0.2, "chip")
-		eq(b.guard, 53)
+		eq(lost(b), 0.1, "chip")
+		eq(b.guard, 59)
 		b.root.CFrame = CFrame.lookAt(b.root.Position, b.root.Position + Vector3.new(0, 0, -1))
 		swing(a)
 		Mock.step(0.3)
-		eq(lost(b), 2.2, "from behind")
+		eq(lost(b), 1.1, "from behind")
 	end)
 end)
-test("Jeremiah's force field covers his back", function()
-	duel("Amani", "Jeremiah", function(a, b)
-		b.root.CFrame = CFrame.lookAt(b.root.Position, b.root.Position + Vector3.new(0, 0, -1))
-		combat.setBlocking(b, true)
-		Mock.step(0.5)
-		swing(a)
-		Mock.step(0.3)
-		eq(lost(b), 0.2)
-	end)
+test("Jeremiah's force field and Kapri's raised hand cover their backs", function()
+	for _, id in { "Jeremiah", "Kapri" } do
+		duel("Amani", id, function(a, b)
+			b.root.CFrame = CFrame.lookAt(b.root.Position, b.root.Position + Vector3.new(0, 0, -1))
+			combat.setBlocking(b, true)
+			Mock.step(0.5)
+			swing(a)
+			Mock.step(0.3)
+			eq(lost(b), 0.1, id)
+		end)
+	end
 end)
 test("each character's perfect block does its own thing", function()
 	for _, id in IDS do
@@ -476,7 +482,7 @@ test("guards run out, break, and come back", function()
 		Mock.step(0.15)
 		eq(b.model:GetAttribute("Blocking"), false)
 		eq(b.model:GetAttribute("Stunned"), true)
-		eq(lost(b), 2)
+		eq(lost(b), 1)
 		b.guard = 10
 		Mock.step(3.5)
 		assert(b.guard > 30, "regenerated to " .. b.guard)
@@ -494,7 +500,7 @@ test("Jeremiah's heavy can't be flinched by light hits", function()
 		swing(a, "Heavy")
 		swing(b)
 		Mock.step(1)
-		eq(lost(a), 2)
+		eq(lost(a), 1)
 		eq(lost(b), 17)
 	end)
 	duel("Kapri", "Amani", function(a, b)
@@ -543,7 +549,7 @@ test("nobody can be held in an endless combo", function()
 						streak = 0
 					end
 				end)
-				assert(worst <= 16, id .. " landed " .. worst .. " in a row")
+				assert(worst <= (styles.get(id).ComboLimit or 16), id .. " landed " .. worst .. " in a row")
 			end)
 		end
 	end
@@ -760,18 +766,84 @@ test("Khalil fights the soul in the air while the body stays put, then it goes b
 		eq(b.model:GetAttribute("SoulOut"), nil, "goes back when he stops")
 	end)
 end)
-test("Amani's drag carries them along with him", function()
+test("Amani carries them to a different part of the map each time, storing energy as he goes", function()
 	duel("Amani", "Khalil", function(a, b)
-		local lights = styles.get("Amani").Light
-		for i = 1, 5 do
-			swing(a)
-			Mock.step(lights[i].Length - 0.02)
+		a.root.CFrame, b.root.CFrame = CFrame.new(0, 5, 3), CFrame.new(0, 5, 0)
+		local stops, charge = {}, 0
+		for i, move in styles.get("Amani").Light do
+			assert(combat.attack(a, "Light", false, false, b.model))
+			Mock.step(move.Length - 0.02, function(dt)
+				for _, r in { a.root, b.root } do
+					local push = r:FindFirstChild("Push")
+					if push then
+						r.CFrame += push.VectorVelocity * Vector3.new(1, 0, 1) * dt
+					end
+				end
+			end)
+			if move.On then
+				assert((a.root.Position - b.root.Position).Magnitude < 8, "carried along")
+				for _, stop in stops do
+					assert((b.root.Position - stop).Magnitude > 30, "a new place each time")
+				end
+				table.insert(stops, b.root.Position)
+			end
+			if i == 14 then
+				eq(a.model:GetAttribute("Charge"), 1)
+			end
 		end
-		swing(a)
-		Mock.step(0.1)
-		local mine, theirs = a.root.Push.VectorVelocity, b.root.Push.VectorVelocity
-		assert(mine.Magnitude > 80 and (mine - theirs).Magnitude < 2)
+		eq(#stops, 3)
+		eq(a.model:GetAttribute("Charge"), 0, "released")
+		eq(lost(b), 28)
 	end)
+end)
+test("Kapri's heavy lifts, slams and pins everyone around him, however they stand", function()
+	duel("Kapri", "Khalil", function(a, b)
+		local behind = fighter("Amani", Vector3.new(500, 5, 24), Vector3.new(0, 0, 1))
+		local far = fighter("Amani", Vector3.new(500, 5, 45), Vector3.new(0, 0, 1))
+		Mock.step(0.1)
+		swing(a, "Heavy")
+		Mock.step(0.45)
+		for _, victim in { b, behind } do
+			assert(victim.root.Push.VectorVelocity.Y > 50, "lifted")
+		end
+		Mock.step(0.52)
+		for _, victim in { b, behind } do
+			assert(victim.root.Push.VectorVelocity.Y < -100, "slammed")
+		end
+		Mock.step(0.25)
+		assert(b.root.Push.VectorVelocity.Y < -50 and b.model:GetAttribute("Stunned"), "held down")
+		Mock.step(0.5)
+		eq(lost(b), 13)
+		eq(lost(behind), 13)
+		eq(lost(far), 0)
+		for _, extra in { behind, far } do
+			combat.unregister(extra.model)
+			extra.model:Destroy()
+		end
+	end)
+end)
+test("Kapri's throw goes far, but never off the map", function()
+	for _, edge in { false, true } do
+		duel("Kapri", "Khalil", function(a, b)
+			for _, move in styles.get("Kapri").Air do
+				if move.Far then
+					Mock.wall = function(from, direction)
+						return direction.Y < -100 and (not edge or math.abs(from.Z) < 40) and { Position = from } or nil
+					end
+				end
+				swing(a, "Light", true)
+				Mock.step(move.Length - 0.4)
+				if not move.Far then
+					Mock.step(0.38)
+				end
+			end
+			Mock.wall = function()
+				return nil
+			end
+			local speed = (b.root.Push.VectorVelocity * Vector3.new(1, 0, 1)).Magnitude
+			assert(edge and speed < 100 or not edge and speed > 120, "thrown at " .. speed)
+		end)
+	end
 end)
 test("a claimed target out of reach is not hit", function()
 	local far = fighter("Khalil", root(me).Position + Vector3.new(0, 0, 60), Vector3.new(0, 0, 1))

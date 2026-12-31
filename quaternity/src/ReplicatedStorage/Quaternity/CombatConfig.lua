@@ -15,7 +15,7 @@ return {
 	BlockSpeed = 0.35, -- share of normal movement speed
 
 	DodgeTime = 0.22, -- attacks pass through you this long after a dash starts
-	MaxComboHits = 16, -- the hit that reaches this frees the victim, so no combo is endless
+	MaxComboHits = 16, -- unless a style has its own ComboLimit; the hit that reaches this frees the victim, so no combo is endless
 	ComboGap = 0.5, -- seconds of freedom that end a combo
 	WakeUpProtection = 1.1, -- after being knocked away or slammed
 
@@ -26,6 +26,8 @@ return {
 	BlinkTime = 0.05, -- teleport and streak attacks arrive this long after pressing
 	SoulHeight = 9, -- how far above its body a pulled-out soul hangs
 	TargetSlack = 6, -- extra studs the server allows on a claimed target, for network delay
+
+	ChargeTime = 3, -- kinetic charge fades this long after the last hit
 
 	MaxRewind = 0.25, -- how far back (seconds) hits look, to allow for network delay
 	EffectRange = 250,
