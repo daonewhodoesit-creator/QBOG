@@ -24,9 +24,9 @@ return {
 			On = { { Warp = { 14, 3, 0 }, Gap = 8 }, { Hold = { 0, 0.5 } } },
 			Swings = { { "Grip", "Grip" }, { "KapriGuard", "Crush" }, { "KapriGuard", "Crush" } } },
 		{ Damage = 2, Hits = { 0.15 }, Length = 0.31, Seek = 20, Blink = 180, Stun = 0.9, Suspend = true, Fx = "Telekinesis", Swings = { { "HookWindR", "HookR" } } },
-		-- And again, the other way
+		-- He is on their other side now, so this one goes back the way they came
 		{ Damage = { 1, 2 }, Hits = { 0.14, 0.36 }, Length = 0.5, Range = 12, Seek = 20, Stun = 1, Hold = { 0, 0.7 }, Fx = "Telekinesis",
-			On = { { Warp = { -14, 3, 0 }, Gap = 8 } },
+			On = { { Warp = { 14, 3, 0 }, Gap = 8 } },
 			Swings = { { "Grip", "Grip" }, { "KapriGuard", "Crush" } } },
 		-- Swings his hand down: thrown out of the sky
 		{ Damage = 6, Hits = { 0.2 }, Length = 0.7, Range = 14, Seek = 20, Stun = 1.1, Slam = true, Push = 0, KnockDown = true, Heavy = true, Fx = "Telekinesis",

@@ -337,7 +337,7 @@ function CombatEffects.addSoul(model, color)
 	if not root then
 		return nil
 	end
-	color = deep(color)
+	color = deep(color):Lerp(color, 0.4)
 	local holder = Instance.new("Folder")
 	holder.Name = "Soul"
 	local parts = {} -- { clone, where it sits relative to the root }
@@ -351,7 +351,7 @@ function CombatEffects.addSoul(model, color)
 		clone.CastShadow = false
 		clone.Material = Enum.Material.Neon
 		clone.Color = color
-		clone.Transparency = 0.35
+		clone.Transparency = 0.5
 		clone.Parent = holder
 		table.insert(parts, { clone, root.CFrame:ToObjectSpace(part.CFrame) })
 		return clone
