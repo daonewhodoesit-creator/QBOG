@@ -783,8 +783,8 @@ local Characters = require(ReplicatedStorage:WaitForChild("Quaternity").Characte
 
 local WorldBuilder = {}
 
-local FLOOR = Color3.fromRGB(38, 38, 48)
-local STONE = Color3.fromRGB(62, 62, 76)
+local FLOOR = Color3.fromRGB(84, 84, 100)
+local STONE = Color3.fromRGB(112, 112, 130)
 local LINE = Color3.fromRGB(205, 205, 220)
 
 local function part(parent, name, size, cframe, color, material, class)
@@ -813,7 +813,7 @@ function WorldBuilder.build()
 	spawns.Parent = world
 	for i = 0, 7 do
 		local spin = CFrame.Angles(0, i * math.pi / 4, 0)
-		local pad = part(spawns, "Spawn" .. i + 1, Vector3.new(7, 0.4, 7), spin * CFrame.new(0, 2.2, -26),
+		local pad = part(spawns, "Spawn" .. i + 1, Vector3.new(7, 0.4, 7), spin * CFrame.new(0, 2.2, 26), -- faces the centre
 			STONE, Enum.Material.Metal, "SpawnLocation")
 		pad.Neutral = true
 		pad.Duration = 3 -- spawn protection, in seconds
@@ -822,6 +822,7 @@ function WorldBuilder.build()
 	-- One shrine per character in the plaza's corners
 	for i, def in ipairs(Characters.list()) do
 		local base = CFrame.Angles(0, (i - 0.5) * math.pi / 2, 0) * CFrame.new(0, 2, -78)
+		local glow = def.AuraColor:Lerp(Color3.new(), 0.35) -- neon brightens and shifts colours
 		local shrine = Instance.new("Model")
 		shrine.Name = def.Id .. "Shrine"
 		shrine.Parent = world
@@ -829,11 +830,11 @@ function WorldBuilder.build()
 		part(shrine, "Dais", Vector3.new(22, 1.5, 15), base * CFrame.new(0, 2.25, 0), STONE)
 		for side = -1, 1, 2 do
 			part(shrine, "Pillar", Vector3.new(3, 30, 3), base * CFrame.new(side * 10, 16.5, 0), STONE)
-			part(shrine, "Inlay", Vector3.new(0.6, 26, 0.3), base * CFrame.new(side * 10, 16.5, 1.6), def.AuraColor, Enum.Material.Neon)
+			part(shrine, "Inlay", Vector3.new(0.6, 26, 0.3), base * CFrame.new(side * 10, 16.5, 1.6), glow, Enum.Material.Neon)
 		end
 		part(shrine, "Lintel", Vector3.new(28, 3, 4), base * CFrame.new(0, 33, 0), STONE)
 		local core = part(shrine, "Core", Vector3.new(5, 5, 5), base * CFrame.new(0, 14, 0) * CFrame.Angles(math.rad(45), 0, math.rad(35)),
-			def.AuraColor, Enum.Material.Neon)
+			glow, Enum.Material.Neon)
 		local light = Instance.new("PointLight")
 		light.Color = def.AuraColor
 		light.Range = 45
@@ -943,7 +944,18 @@ local function playCamera(camera, dt)
 	end
 end
 
+-- Every spawn starts with the camera behind the character
+local function onCharacter(character)
+	local root = character:WaitForChild("HumanoidRootPart", 10)
+	local camera = workspace.CurrentCamera
+	if root and camera then
+		camera.CameraType = Enum.CameraType.Custom
+		camera.CFrame = CFrame.lookAt(root.Position - root.CFrame.LookVector * 12 + Vector3.new(0, 5, 0), root.Position)
+	end
+end
+
 function CameraController.start()
+	player.CharacterAdded:Connect(onCharacter)
 	-- Just after Roblox's camera script, so the shake is added on top of it
 	RunService:BindToRenderStep("QuaternityCamera", Enum.RenderPriority.Camera.Value + 1, function(dt)
 		local camera = workspace.CurrentCamera
@@ -985,7 +997,7 @@ local MovementController = require(script.Parent.MovementController)
 
 local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
-local AURA_RATE = 14
+local AURA_RATE = 24
 local BURSTS = {
 	Dash = { spark = 18, smoke = 6 },
 	AirJump = { spark = 12, smoke = 4 },
@@ -1027,14 +1039,15 @@ local function buildRig(player, character)
 		return
 	end
 
-	local aura = emitter(root, SMOKE, def, {
+	-- Rises from the feet so it wraps the whole body
+	local aura = emitter(attachment(root, "AuraPoint", -2.6), SMOKE, def, {
 		Rate = auraRate(),
 		Lifetime = NumberRange.new(0.7, 1.2),
-		Speed = NumberRange.new(2, 4),
-		SpreadAngle = Vector2.new(15, 15),
+		Speed = NumberRange.new(4, 6),
+		SpreadAngle = Vector2.new(22, 22),
 		RotSpeed = NumberRange.new(-90, 90),
 		Rotation = NumberRange.new(0, 360),
-		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.2), NumberSequenceKeypoint.new(1, 2.6) }),
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(1, 3) }),
 		Transparency = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, 1),
 			NumberSequenceKeypoint.new(0.25, 0.78),
@@ -1048,8 +1061,8 @@ local function buildRig(player, character)
 	local light = Instance.new("PointLight")
 	light.Name = "AuraLight"
 	light.Color = def.AuraColor
-	light.Range = 9
-	light.Brightness = 1.2
+	light.Range = 8
+	light.Brightness = 0.35
 	light.Parent = root
 
 	local trail = Instance.new("Trail")
@@ -1057,7 +1070,8 @@ local function buildRig(player, character)
 	trail.Attachment0 = attachment(root, "TrailTop", 1.6)
 	trail.Attachment1 = attachment(root, "TrailBottom", -2.2)
 	trail.Color = ColorSequence.new(def.GlowColor, def.AuraColor)
-	trail.Transparency = NumberSequence.new(0.45, 1)
+	trail.Transparency = NumberSequence.new(0.6, 1)
+	trail.WidthScale = NumberSequence.new(1, 0.15)
 	trail.Lifetime = 0.28
 	trail.LightEmission = 0.8
 	trail.FaceCamera = true
@@ -2299,6 +2313,7 @@ return Theme
 
 game:GetService("Players").CharacterAutoLoads = false
 local starterPlayer = game:GetService("StarterPlayer")
+workspace.FallenPartsDestroyHeight = -120 -- falling off the map respawns you quickly
 starterPlayer.EnableMouseLockOption = false -- Shift is sprint
 if not pcall(function()
 	starterPlayer.LuaCharacterController = Enum.CharacterControlMode.Legacy

@@ -58,7 +58,18 @@ local function playCamera(camera, dt)
 	end
 end
 
+-- Every spawn starts with the camera behind the character
+local function onCharacter(character)
+	local root = character:WaitForChild("HumanoidRootPart", 10)
+	local camera = workspace.CurrentCamera
+	if root and camera then
+		camera.CameraType = Enum.CameraType.Custom
+		camera.CFrame = CFrame.lookAt(root.Position - root.CFrame.LookVector * 12 + Vector3.new(0, 5, 0), root.Position)
+	end
+end
+
 function CameraController.start()
+	player.CharacterAdded:Connect(onCharacter)
 	-- Just after Roblox's camera script, so the shake is added on top of it
 	RunService:BindToRenderStep("QuaternityCamera", Enum.RenderPriority.Camera.Value + 1, function(dt)
 		local camera = workspace.CurrentCamera

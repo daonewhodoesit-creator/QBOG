@@ -110,7 +110,8 @@ The place file and the installer do this for you. By hand, create them in this o
 2. `QuaternityServer` (Script), then inside it RateLimiter, WorldBuilder and the `Services` folder:
    SessionService, WorldService, MovementService, SpawnService, CharacterService.
 3. `QuaternityClient` (LocalScript), then inside it Settings, `Controllers`, and `UI`.
-4. Properties: `Players.CharacterAutoLoads` off, `StarterPlayer.EnableMouseLockOption` off (Shift is sprint), and
+4. Properties: `Players.CharacterAutoLoads` off, `StarterPlayer.EnableMouseLockOption` off (Shift is sprint),
+   `Workspace.FallenPartsDestroyHeight` at -120, and
    `StarterPlayer.LuaCharacterController` set to `Legacy`. Roblox is rolling out a new character controller;
    this movement is written for the Humanoid one.
 

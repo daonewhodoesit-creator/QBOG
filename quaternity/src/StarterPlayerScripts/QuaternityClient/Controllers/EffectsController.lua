@@ -14,7 +14,7 @@ local MovementController = require(script.Parent.MovementController)
 
 local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
-local AURA_RATE = 14
+local AURA_RATE = 24
 local BURSTS = {
 	Dash = { spark = 18, smoke = 6 },
 	AirJump = { spark = 12, smoke = 4 },
@@ -56,14 +56,15 @@ local function buildRig(player, character)
 		return
 	end
 
-	local aura = emitter(root, SMOKE, def, {
+	-- Rises from the feet so it wraps the whole body
+	local aura = emitter(attachment(root, "AuraPoint", -2.6), SMOKE, def, {
 		Rate = auraRate(),
 		Lifetime = NumberRange.new(0.7, 1.2),
-		Speed = NumberRange.new(2, 4),
-		SpreadAngle = Vector2.new(15, 15),
+		Speed = NumberRange.new(4, 6),
+		SpreadAngle = Vector2.new(22, 22),
 		RotSpeed = NumberRange.new(-90, 90),
 		Rotation = NumberRange.new(0, 360),
-		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.2), NumberSequenceKeypoint.new(1, 2.6) }),
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(1, 3) }),
 		Transparency = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, 1),
 			NumberSequenceKeypoint.new(0.25, 0.78),
@@ -77,8 +78,8 @@ local function buildRig(player, character)
 	local light = Instance.new("PointLight")
 	light.Name = "AuraLight"
 	light.Color = def.AuraColor
-	light.Range = 9
-	light.Brightness = 1.2
+	light.Range = 8
+	light.Brightness = 0.35
 	light.Parent = root
 
 	local trail = Instance.new("Trail")
@@ -86,7 +87,8 @@ local function buildRig(player, character)
 	trail.Attachment0 = attachment(root, "TrailTop", 1.6)
 	trail.Attachment1 = attachment(root, "TrailBottom", -2.2)
 	trail.Color = ColorSequence.new(def.GlowColor, def.AuraColor)
-	trail.Transparency = NumberSequence.new(0.45, 1)
+	trail.Transparency = NumberSequence.new(0.6, 1)
+	trail.WidthScale = NumberSequence.new(1, 0.15)
 	trail.Lifetime = 0.28
 	trail.LightEmission = 0.8
 	trail.FaceCamera = true

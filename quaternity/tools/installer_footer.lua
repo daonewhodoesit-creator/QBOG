@@ -1,5 +1,6 @@
 game:GetService("Players").CharacterAutoLoads = false
 local starterPlayer = game:GetService("StarterPlayer")
+workspace.FallenPartsDestroyHeight = -120 -- falling off the map respawns you quickly
 starterPlayer.EnableMouseLockOption = false -- Shift is sprint
 if not pcall(function()
 	starterPlayer.LuaCharacterController = Enum.CharacterControlMode.Legacy

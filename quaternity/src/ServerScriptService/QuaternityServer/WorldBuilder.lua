@@ -8,8 +8,8 @@ local Characters = require(ReplicatedStorage:WaitForChild("Quaternity").Characte
 
 local WorldBuilder = {}
 
-local FLOOR = Color3.fromRGB(38, 38, 48)
-local STONE = Color3.fromRGB(62, 62, 76)
+local FLOOR = Color3.fromRGB(84, 84, 100)
+local STONE = Color3.fromRGB(112, 112, 130)
 local LINE = Color3.fromRGB(205, 205, 220)
 
 local function part(parent, name, size, cframe, color, material, class)
@@ -38,7 +38,7 @@ function WorldBuilder.build()
 	spawns.Parent = world
 	for i = 0, 7 do
 		local spin = CFrame.Angles(0, i * math.pi / 4, 0)
-		local pad = part(spawns, "Spawn" .. i + 1, Vector3.new(7, 0.4, 7), spin * CFrame.new(0, 2.2, -26),
+		local pad = part(spawns, "Spawn" .. i + 1, Vector3.new(7, 0.4, 7), spin * CFrame.new(0, 2.2, 26), -- faces the centre
 			STONE, Enum.Material.Metal, "SpawnLocation")
 		pad.Neutral = true
 		pad.Duration = 3 -- spawn protection, in seconds
@@ -47,6 +47,7 @@ function WorldBuilder.build()
 	-- One shrine per character in the plaza's corners
 	for i, def in ipairs(Characters.list()) do
 		local base = CFrame.Angles(0, (i - 0.5) * math.pi / 2, 0) * CFrame.new(0, 2, -78)
+		local glow = def.AuraColor:Lerp(Color3.new(), 0.35) -- neon brightens and shifts colours
 		local shrine = Instance.new("Model")
 		shrine.Name = def.Id .. "Shrine"
 		shrine.Parent = world
@@ -54,11 +55,11 @@ function WorldBuilder.build()
 		part(shrine, "Dais", Vector3.new(22, 1.5, 15), base * CFrame.new(0, 2.25, 0), STONE)
 		for side = -1, 1, 2 do
 			part(shrine, "Pillar", Vector3.new(3, 30, 3), base * CFrame.new(side * 10, 16.5, 0), STONE)
-			part(shrine, "Inlay", Vector3.new(0.6, 26, 0.3), base * CFrame.new(side * 10, 16.5, 1.6), def.AuraColor, Enum.Material.Neon)
+			part(shrine, "Inlay", Vector3.new(0.6, 26, 0.3), base * CFrame.new(side * 10, 16.5, 1.6), glow, Enum.Material.Neon)
 		end
 		part(shrine, "Lintel", Vector3.new(28, 3, 4), base * CFrame.new(0, 33, 0), STONE)
 		local core = part(shrine, "Core", Vector3.new(5, 5, 5), base * CFrame.new(0, 14, 0) * CFrame.Angles(math.rad(45), 0, math.rad(35)),
-			def.AuraColor, Enum.Material.Neon)
+			glow, Enum.Material.Neon)
 		local light = Instance.new("PointLight")
 		light.Color = def.AuraColor
 		light.Range = 45
