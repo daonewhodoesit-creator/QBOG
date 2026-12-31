@@ -1,0 +1,37 @@
+{
+	"name": "Quaternity",
+	"tree": {
+		"$className": "DataModel",
+		"ReplicatedStorage": {
+			"Quaternity": {
+				"$path": "src/ReplicatedStorage/Quaternity"
+			}
+		},
+		"ServerScriptService": {
+			"QuaternityServer": {
+				"$path": "src/ServerScriptService/QuaternityServer"
+			}
+		},
+		"StarterPlayer": {
+			"StarterPlayerScripts": {
+				"QuaternityClient": {
+					"$path": "src/StarterPlayerScripts/QuaternityClient"
+				}
+			},
+			"$properties": {
+				"LuaCharacterController": "Legacy",
+				"EnableMouseLockOption": false
+			}
+		},
+		"Players": {
+			"$properties": {
+				"CharacterAutoLoads": false
+			}
+		},
+		"Workspace": {
+			"$properties": {
+				"FallenPartsDestroyHeight": -120
+			}
+		}
+	}
+}
