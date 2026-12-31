@@ -3,7 +3,7 @@ return {
 	Order = 3,
 	DisplayName = "KHALIL",
 	Title = "Soul Manipulation",
-	Description = "Rules the air and feeds on the souls of whoever he hits. Stronger the longer he lasts.",
+	Description = "Feels every soul around him. Rules the air and grows stronger on the energy he takes.",
 	Powers = { "Flight", "Soul taking" },
 	AuraColor = Color3.fromRGB(130, 235, 140), -- light green
 	GlowColor = Color3.fromRGB(215, 255, 215),

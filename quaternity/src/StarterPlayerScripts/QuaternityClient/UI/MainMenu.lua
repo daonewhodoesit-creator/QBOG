@@ -55,7 +55,7 @@ function MainMenu.new(actions)
 		Size = UDim2.fromOffset(640, 28),
 		TextSize = 20,
 		TextColor3 = Theme.Muted,
-		Text = "Four powers. One city. Nobody on your side.",
+		Text = "Four gems. Four brothers. Until we meet again.",
 		Parent = content,
 	})
 

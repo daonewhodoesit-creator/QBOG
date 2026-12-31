@@ -102,7 +102,7 @@ return {
 	Order = 4,
 	DisplayName = "JEREMIAH",
 	Title = "Demonic Abilities",
-	Description = "Raw demonic strength at close range. Once he reaches you, the fight is nearly over.",
+	Description = "Raw strength at close range, and a demon named Xaroth waiting for permission to take over.",
 	Powers = { "Demonic claws", "Flight", "Transformation" },
 	AuraColor = Color3.fromRGB(165, 20, 32), -- dark red
 	GlowColor = Color3.fromRGB(255, 110, 90),
@@ -158,7 +158,7 @@ return {
 	Order = 3,
 	DisplayName = "KHALIL",
 	Title = "Soul Manipulation",
-	Description = "Rules the air and feeds on the souls of whoever he hits. Stronger the longer he lasts.",
+	Description = "Feels every soul around him. Rules the air and grows stronger on the energy he takes.",
 	Powers = { "Flight", "Soul taking" },
 	AuraColor = Color3.fromRGB(130, 235, 140), -- light green
 	GlowColor = Color3.fromRGB(215, 255, 215),
@@ -2083,7 +2083,7 @@ function MainMenu.new(actions)
 		Size = UDim2.fromOffset(640, 28),
 		TextSize = 20,
 		TextColor3 = Theme.Muted,
-		Text = "Four powers. One city. Nobody on your side.",
+		Text = "Four gems. Four brothers. Until we meet again.",
 		Parent = content,
 	})
 

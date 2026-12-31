@@ -3,7 +3,7 @@ return {
 	Order = 4,
 	DisplayName = "JEREMIAH",
 	Title = "Demonic Abilities",
-	Description = "Raw demonic strength at close range. Once he reaches you, the fight is nearly over.",
+	Description = "Raw strength at close range, and a demon named Xaroth waiting for permission to take over.",
 	Powers = { "Demonic claws", "Flight", "Transformation" },
 	AuraColor = Color3.fromRGB(165, 20, 32), -- dark red
 	GlowColor = Color3.fromRGB(255, 110, 90),
