@@ -1,0 +1,340 @@
+-- Runs the real server and client scripts against tests/mock.luau.
+-- From the quaternity folder: lune run tests/run
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+local roblox = require("@lune/roblox")
+local serde = require("@lune/serde")
+local Mock = require("./mock")
+local Vector3, Enum = roblox.Vector3, roblox.Enum
+
+local passed, failed = 0, 0
+local function test(name, fn)
+	local ok, err = pcall(fn)
+	if ok and #Mock.errors > 0 then
+		ok, err = false, table.concat(Mock.errors, "\n")
+	end
+	Mock.errors = {}
+	if ok then
+		passed += 1
+		print("  ok   " .. name)
+	else
+		failed += 1
+		print("  FAIL " .. name .. "\n       " .. tostring(err))
+	end
+end
+local function eq(actual, expected, what)
+	if actual ~= expected then
+		error(("%s: expected %s, got %s"):format(what or "value", tostring(expected), tostring(actual)), 2)
+	end
+end
+
+local Players = Mock.game:GetService("Players")
+local UIS = Mock.game:GetService("UserInputService")
+
+Mock.load()
+Mock.start(Mock.server, "server")
+local me = Mock.addPlayer("Tester")
+local other = Mock.addPlayer("Other")
+Mock.localPlayer = me
+Players.LocalPlayer = me
+Mock.start(Mock.client, "client")
+Mock.step(0.5)
+
+for _, e in Mock.errors do
+	print("STARTUP ERROR", e)
+end
+local remotes = Mock.game:GetService("ReplicatedStorage").Quaternity.Remotes
+local function pick(player, id)
+	local result
+	Mock.task.spawn(function()
+		result = { remotes.SelectCharacter.OnServerInvoke(player, id) }
+	end)
+	Mock.step(1)
+	return result[1], result[2]
+end
+local function key(code, down)
+	(down and UIS.InputBegan or UIS.InputEnded):Fire({ KeyCode = code }, false)
+end
+local function root(player)
+	return player.Character.HumanoidRootPart
+end
+local function screen(name)
+	return me.PlayerGui[name]
+end
+local function click(button)
+	button.Activated:Fire()
+end
+-- Run in +X the way Roblox physics would: WalkSpeed, or the dash constraint if present
+local function runFrames(seconds)
+	local r, h = root(me), me.Character.Humanoid
+	h.MoveDirection = Vector3.new(1, 0, 0)
+	Mock.step(seconds, function(dt)
+		local push = r:FindFirstChild("Dash")
+		local v = push and push.VectorVelocity or h.MoveDirection * h.WalkSpeed
+		r.AssemblyLinearVelocity = v
+		r.CFrame += v * dt
+	end)
+	h.MoveDirection = Vector3.zero
+	r.AssemblyLinearVelocity = Vector3.zero
+end
+
+test("server and client start without errors", function()
+	assert(remotes:FindFirstChild("MoveAction"))
+	eq(Players.CharacterAutoLoads, false)
+end)
+test("plaza is built with 8 spawn pads and 4 shrines", function()
+	local world = Mock.workspace.QuaternityWorld
+	eq(#world.SpawnPoints:GetChildren(), 8)
+	for _, id in { "Kapri", "Amani", "Khalil", "Jeremiah" } do
+		assert(world:FindFirstChild(id .. "Shrine"), id)
+	end
+end)
+test("players start in the menu without a character", function()
+	eq(me:GetAttribute("SpawnState"), "Menu")
+	eq(me.Character, nil)
+	eq(screen("MainMenu").Enabled, true)
+	eq(screen("HUD").Enabled, false)
+	eq(tostring(Mock.workspace.CurrentCamera.CameraType), tostring(Enum.CameraType.Scriptable))
+end)
+test("bad character requests are refused", function()
+	for _, bad in { "Goku", "init", 5, {}, "" } do
+		eq((pick(other, bad)), false, tostring(bad))
+	end
+	eq((pick(other, nil)), false, "nil")
+	eq(other:GetAttribute("SpawnState"), "Menu")
+end)
+test("picking Amani through the real UI spawns Amani", function()
+	click(screen("MainMenu").Content.Play)
+	eq(screen("CharacterSelect").Enabled, true)
+	eq(screen("MainMenu").Enabled, false)
+	local content = screen("CharacterSelect").Content
+	click(content.Cards.Amani)
+	eq(content.Confirm.Text, "FIGHT AS AMANI")
+	click(content.Confirm)
+	Mock.step(1)
+	eq(me:GetAttribute("SpawnState"), "Alive")
+	eq(me:GetAttribute("CharacterId"), "Amani")
+	eq(me.Character.Humanoid.MaxHealth, 90)
+	eq(me.Character.Humanoid.JumpHeight, 8)
+	eq(screen("CharacterSelect").Enabled, false)
+	eq(screen("HUD").Enabled, true)
+	eq(screen("HUD").Vitals.HealthText.Text, "90 / 90")
+	eq(tostring(Mock.workspace.CurrentCamera.CameraType), tostring(Enum.CameraType.Custom))
+	assert(root(me):FindFirstChild("Aura"), "aura missing")
+end)
+test("two players do not share a spawn pad", function()
+	eq((pick(other, "Kapri")), true)
+	assert((root(me).Position - root(other).Position).Magnitude > 20)
+end)
+test("sprinting builds up speed and stays under the server's limit", function()
+	local start = root(me).Position.X
+	key(Enum.KeyCode.LeftShift, true)
+	runFrames(0.5)
+	local mid = me.Character.Humanoid.WalkSpeed
+	assert(mid > 30 and mid < 45, "ramping, got " .. mid)
+	runFrames(3)
+	assert(math.abs(me.Character.Humanoid.WalkSpeed - 56) < 0.1)
+	assert(root(me).Position.X - start > 150)
+	eq(#Mock.warnings, 0, "corrections: " .. table.concat(Mock.warnings, "; "))
+	key(Enum.KeyCode.LeftShift, false)
+	Mock.step(1)
+	assert(math.abs(me.Character.Humanoid.WalkSpeed - 20) < 0.1)
+end)
+test("every character can sprint and spam dash at full speed without correction", function()
+	for _, id in { "Kapri", "Khalil", "Jeremiah", "Amani" } do
+		Mock.step(6)
+		local ok, message = pick(me, id)
+		assert(ok, message)
+		key(Enum.KeyCode.LeftShift, true)
+		for _ = 1, 240 do
+			key(Enum.KeyCode.Q, true)
+			runFrames(1 / 60)
+		end
+		key(Enum.KeyCode.LeftShift, false)
+		eq(#Mock.warnings, 0, id .. " corrections")
+	end
+end)
+test("dash respects its cooldown on both sides", function()
+	-- Respawn next to the other player, so they are in range to see the dash
+	Mock.step(6)
+	pick(me, "Kapri")
+	Mock.step(6)
+	pick(me, "Amani")
+	Mock.sentToServer, Mock.sentToClients = {}, {}
+	key(Enum.KeyCode.Q, true)
+	key(Enum.KeyCode.Q, true)
+	eq(#Mock.sentToServer, 1, "client sends")
+	remotes.MoveAction.OnServerEvent:Fire(me, "Dash")
+	eq(#Mock.sentToClients, 1, "server broadcasts")
+	eq(Mock.sentToClients[1][1], other)
+	Mock.step(1)
+	assert(not root(me):FindFirstChild("Dash"), "dash force left behind")
+end)
+test("junk movement requests are ignored", function()
+	Mock.sentToClients = {}
+	for _, bad in { "Fly", 1, {}, true } do
+		remotes.MoveAction.OnServerEvent:Fire(me, bad)
+	end
+	remotes.MoveAction.OnServerEvent:Fire(me)
+	eq(#Mock.sentToClients, 0)
+end)
+test("air jump works once per airtime for Amani and refills on landing", function()
+	local h = me.Character.Humanoid
+	local function sends()
+		Mock.sentToServer = {}
+		for _ = 1, 3 do
+			UIS.JumpRequest:Fire()
+			UIS.JumpRequest:Fire() -- repeats while held
+			Mock.step(0.2)
+		end
+		return #Mock.sentToServer
+	end
+	eq(sends(), 0, "on the ground")
+	h.FloorMaterial = Enum.Material.Air
+	eq(sends(), 1, "in the air")
+	assert(root(me).AssemblyLinearVelocity.Y > 50)
+	h.FloorMaterial = Enum.Material.Slate
+	Mock.step(0.1)
+	h.FloorMaterial = Enum.Material.Air
+	eq(sends(), 1, "after landing")
+	root(me).AssemblyLinearVelocity = Vector3.new(0, -100, 0)
+	Mock.step(0.1)
+	h.FloorMaterial = Enum.Material.Slate
+	Mock.sentToServer = {}
+	Mock.step(0.1)
+	eq(Mock.sentToServer[1] and Mock.sentToServer[1][1], "Land")
+	root(me).AssemblyLinearVelocity = Vector3.zero
+end)
+test("teleport and speed exploits are pulled back", function()
+	Mock.warnings = {}
+	Mock.step(2)
+	local before = root(me).Position
+	root(me).CFrame += Vector3.new(500, 0, 0)
+	Mock.step(0.5)
+	assert((root(me).Position - before).Magnitude < 1, "teleport was allowed")
+	Mock.step(2)
+	before = root(me).Position
+	Mock.step(4, function(dt)
+		root(me).CFrame += Vector3.new(200, 0, 0) * dt
+	end)
+	local average = (root(me).Position - before).Magnitude / 4
+	assert(average < 56 * 1.6, "speed hack averaged " .. average)
+end)
+test("hovering up out of jump range is pulled back to the ground", function()
+	Mock.step(3)
+	Mock.supported = function(p)
+		return p.Y < 12
+	end
+	local top = 0
+	Mock.step(3, function(dt)
+		root(me).CFrame += Vector3.new(0, 40, 0) * dt
+		top = math.max(top, root(me).Position.Y)
+	end)
+	assert(top < 60, "reached " .. top)
+	Mock.supported = function()
+		return true
+	end
+end)
+test("switching: same character and quick switches are refused", function()
+	Mock.step(6)
+	eq((pick(me, "Amani")), false, "same")
+	eq((pick(me, "Kapri")), true, "switch")
+	eq((pick(me, "Khalil")), false, "too soon")
+	eq(me:GetAttribute("CharacterId"), "Kapri")
+	eq(me.Character.Humanoid.MaxHealth, 100)
+end)
+test("death shows the timer, then respawns the same character once", function()
+	local loads = 0
+	me.CharacterAdded:Connect(function()
+		loads += 1
+	end)
+	me.Character.Humanoid.Health = 0
+	me.Character.Humanoid.Died:Fire()
+	Mock.step(0.2)
+	eq(me:GetAttribute("SpawnState"), "Dead")
+	eq(screen("HUD").Death.Visible, true)
+	eq(screen("HUD").Death.Text.Text, "RESPAWNING IN 3")
+	Mock.step(4)
+	eq(me:GetAttribute("SpawnState"), "Alive")
+	eq(loads, 1)
+	eq(screen("MainMenu").Enabled, false)
+	eq(screen("HUD").Death.Visible, false)
+end)
+test("falling out of the world respawns", function()
+	root(me):Destroy()
+	Mock.step(0.1)
+	eq(me:GetAttribute("SpawnState"), "Dead")
+	Mock.step(4)
+	eq(me:GetAttribute("SpawnState"), "Alive")
+end)
+test("switching while dead does not double-spawn", function()
+	Mock.step(6)
+	local loads = 0
+	me.CharacterAdded:Connect(function()
+		loads += 1
+	end)
+	me.Character.Humanoid.Died:Fire()
+	Mock.step(1)
+	eq((pick(me, "Khalil")), true)
+	Mock.step(5)
+	eq(loads, 1)
+	eq(me:GetAttribute("CharacterId"), "Khalil")
+end)
+test("a failed load is retried, then returns the player to the menu", function()
+	local third = Mock.addPlayer("Third")
+	Mock.failLoads = 1
+	local ok
+	Mock.task.spawn(function()
+		ok = remotes.SelectCharacter.OnServerInvoke(third, "Khalil")
+	end)
+	Mock.step(4)
+	eq(ok, true)
+	local fourth = Mock.addPlayer("Fourth")
+	Mock.failLoads = 3
+	Mock.task.spawn(function()
+		ok = remotes.SelectCharacter.OnServerInvoke(fourth, "Khalil")
+	end)
+	Mock.step(10)
+	eq(ok, false)
+	eq(fourth:GetAttribute("SpawnState"), "Menu")
+	eq(fourth:GetAttribute("CharacterId"), nil)
+	Mock.removePlayer(third)
+	Mock.removePlayer(fourth)
+end)
+test("leaving while spawning or dead is safe", function()
+	local leaver = Mock.addPlayer("Leaver")
+	Mock.task.spawn(remotes.SelectCharacter.OnServerInvoke, leaver, "Kapri")
+	Mock.removePlayer(leaver)
+	Mock.step(3)
+	other.Character.Humanoid.Died:Fire()
+	Mock.removePlayer(other)
+	Mock.step(5)
+end)
+test("settings toggle and apply", function()
+	local settings = Mock.require("client", Mock.client.Settings)
+	click(screen("HUD").Menus.Settings)
+	eq(screen("SettingsMenu").Enabled, true)
+	click(screen("SettingsMenu").Panel.LowEffects)
+	eq(settings.get("LowEffects"), true)
+	assert(root(me).Aura.Rate < 5)
+	click(screen("SettingsMenu").Panel.ToggleSprint)
+	click(screen("SettingsMenu").Panel.Close)
+	eq(screen("HUD").Enabled, true)
+	local movement = Mock.require("client", Mock.client.Controllers.MovementController)
+	key(Enum.KeyCode.LeftShift, true)
+	key(Enum.KeyCode.LeftShift, false)
+	eq(movement.isSprinting(), true)
+	key(Enum.KeyCode.LeftShift, true)
+	eq(movement.isSprinting(), false)
+end)
+
+local dumpFlag = table.find(process.args, "--dump-ui") -- writes the UI tree as JSON, for previews
+if dumpFlag then
+	Mock.step(6)
+	pick(me, "Kapri")
+	Mock.step(1)
+	key(Enum.KeyCode.M, true)
+	fs.writeFile(process.args[dumpFlag + 1], serde.encode("json", Mock.dump(me.PlayerGui)))
+end
+print(("\n%d passed, %d failed"):format(passed, failed))
+process.exit(failed == 0 and 0 or 1)
