@@ -23,6 +23,9 @@ return {
 	LaunchSpeed = 50,
 	LaunchTime = 0.3,
 
+	BlinkTime = 0.05, -- teleport and streak attacks arrive this long after pressing
+	TargetSlack = 6, -- extra studs the server allows on a claimed target, for network delay
+
 	MaxRewind = 0.25, -- how far back (seconds) hits look, to allow for network delay
 	EffectRange = 250,
 }

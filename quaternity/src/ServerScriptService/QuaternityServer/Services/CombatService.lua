@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Quaternity = ReplicatedStorage.Quaternity
+local Blink = require(Quaternity.Blink)
 local CONFIG = require(Quaternity.CombatConfig)
 local Network = require(Quaternity.Network)
 local Push = require(Quaternity.Push)
@@ -133,24 +134,22 @@ local function pushThenHold(fighter, velocity, duration, holdTime)
 	end)
 end
 
-local function moveBehind(fighter, target)
-	local look = flat(target.root.CFrame.LookVector)
-	look = look.Magnitude > 0.01 and look.Unit or Vector3.zAxis
-	local position = target.root.Position - look * 4.5
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { fighter.model, target.model }
-	params.RespectCanCollide = true
-	if workspace:Raycast(target.root.Position, position - target.root.Position, params) then
+local function moveTo(fighter, cframe)
+	if not cframe then
 		return -- a wall is in the way
 	end
-	local cframe = CFrame.lookAt(position, position + look)
 	if fighter.session then
 		MovementService.teleport(fighter.session, cframe)
 	else
 		fighter.root.CFrame = cframe
 	end
-	broadcast(position, nil, "Blink", fighter.model)
+end
+
+local function moveBehind(fighter, target)
+	local look = flat(target.root.CFrame.LookVector)
+	look = look.Magnitude > 0.01 and look.Unit or Vector3.zAxis
+	moveTo(fighter, Blink.place(fighter.root, target.root, -look))
+	broadcast(target.root.Position, nil, "Blink", fighter.model)
 end
 
 ----------------------------------------------------------------------
@@ -237,24 +236,52 @@ local PERFECT_BLOCK = {
 	end,
 }
 
-local function knockBack(attacker, victim, move, direction)
-	if move.Launch then
+-- What one hit does to where people are. spec comes from Styles.effect.
+local function knockBack(attacker, victim, spec, direction)
+	local forward = flat(attacker.root.CFrame.LookVector)
+	victim.holdStamp = nil
+	if spec.Launch then
 		local up = Vector3.new(0, CONFIG.LaunchSpeed, 0)
 		pushThenHold(victim, up, CONFIG.LaunchTime, CONFIG.SuspendTime)
 		if not attacker.followed then -- once, however many people it lifts
 			attacker.followed = true
 			pushThenHold(attacker, up, CONFIG.LaunchTime, CONFIG.SuspendTime)
 		end
-	elseif move.Slam then
-		victim.holdStamp = nil
-		push(victim, direction * 20 + Vector3.new(0, -120, 0), 0.3, true)
-	elseif move.Suspend then
-		victim.holdStamp, attacker.holdStamp = nil, nil
+	elseif spec.Hold then
+		local height, time = spec.Hold[1], spec.Hold[2]
+		if height > 0 then
+			pushThenHold(victim, Vector3.new(0, height / 0.12, 0), 0.12, time)
+		else
+			push(victim, Vector3.zero, time, true)
+		end
+	elseif spec.Carry then
+		attacker.holdStamp = nil
+		push(victim, forward * spec.Carry[1] + Vector3.new(0, 1, 0), spec.Carry[2], true)
+		push(attacker, forward * spec.Carry[1], spec.Carry[2], false)
+	elseif spec.Bounce then
+		-- Flung away, into a force field that throws them straight back
+		local stamp = {}
+		victim.holdStamp = stamp
+		push(victim, direction * spec.Bounce, 0.13, true)
+		task.delay(0.13, function()
+			if victim.holdStamp == stamp and isActive(victim) then
+				broadcast(victim.root.Position, nil, "Field", attacker.model, victim.root.Position + direction * 2, direction)
+				push(victim, direction * -spec.Bounce * 0.65, 0.15, true)
+			end
+		end)
+	elseif spec.Slam then
+		push(victim, direction * (spec.Push or 0) + Vector3.new(0, -120, 0), 0.3, true)
+		if spec.Follow then
+			attacker.holdStamp = nil
+			push(attacker, Vector3.new(0, -105, 0), 0.3, true)
+		end
+	elseif spec.Suspend then
+		attacker.holdStamp = nil
 		push(victim, direction * 3, CONFIG.SuspendTime, true)
 		push(attacker, direction * 3, CONFIG.SuspendTime, true)
-	elseif move.Push > 0 or move.Lift > 0 then
-		victim.holdStamp = nil
-		push(victim, direction * move.Push + Vector3.new(0, move.Lift, 0), move.KnockDown and 0.28 or 0.12, move.Lift > 0)
+	elseif (spec.Push or 0) > 0 or (spec.Lift or 0) > 0 then
+		local lift = spec.Lift or 0
+		push(victim, direction * spec.Push + Vector3.new(0, lift, 0), spec.KnockDown and 0.28 or 0.12, lift > 0)
 	end
 end
 
@@ -268,10 +295,13 @@ local function isGuarding(victim, attacker)
 	return victim.root.CFrame.LookVector:Dot(directionBetween(victim, attacker)) > -0.1
 end
 
-local function resolveHit(attacker, victim, move)
+-- index: which of the move's hits this is
+local function resolveHit(attacker, victim, move, index)
 	local now = os.clock()
+	local power = move.Damages[index]
+	local spec = Styles.effect(move, index)
 	local function report(result, damage)
-		broadcast(victim.root.Position, nil, "Hit", attacker.model, victim.model, move.Id, result, damage or 0)
+		broadcast(victim.root.Position, nil, "Hit", attacker.model, victim.model, move.Id, result, damage or 0, index)
 	end
 
 	if now < victim.dodgeUntil then
@@ -290,43 +320,103 @@ local function resolveHit(attacker, victim, move)
 		end
 		victim.guardRegenAt = now + CONFIG.GuardRegenDelay
 		if not move.GuardBreak then
-			setGuard(victim, victim.guard - move.Damage * move.GuardDamage)
+			setGuard(victim, victim.guard - power * move.GuardDamage)
 		end
 		if victim.guard > 0 and not move.GuardBreak then
-			local chip = math.min(move.Damage * CONFIG.BlockChip, victim.humanoid.Health - 1) -- blocking never kills you
+			local chip = math.min(power * CONFIG.BlockChip, victim.humanoid.Health - 1) -- blocking never kills you
 			victim.humanoid:TakeDamage(math.max(0, chip))
 			report("Blocked", chip)
 			return
 		end
 		setGuard(victim, victim.style.Guard)
 		stun(victim, CONFIG.GuardBreakStun)
-		victim.humanoid:TakeDamage(move.Damage)
-		report("GuardBreak", move.Damage)
+		victim.humanoid:TakeDamage(power)
+		report("GuardBreak", power)
 		return
 	end
 
 	local armored = now < victim.armorUntil and not move.Heavy
-	victim.humanoid:TakeDamage(move.Damage)
-	report("Hit", move.Damage)
+	victim.humanoid:TakeDamage(power)
+	if spec.Drain then
+		attacker.humanoid.Health = math.min(attacker.humanoid.MaxHealth, attacker.humanoid.Health + spec.Drain)
+	end
+	report("Hit", power)
 	if armored then
 		return
 	end
 	victim.comboHits = now - victim.stunnedAt > CONFIG.ComboGap and 1 or victim.comboHits + 1
 	stun(victim, move.Stun)
-	knockBack(attacker, victim, move, directionBetween(attacker, victim))
-	if move.KnockDown or victim.comboHits >= CONFIG.MaxComboHits then
+	knockBack(attacker, victim, spec, directionBetween(attacker, victim))
+	if spec.KnockDown or victim.comboHits >= CONFIG.MaxComboHits then
 		victim.comboHits = 0
 		victim.protectedUntil = now + CONFIG.WakeUpProtection
-	end
-	if move.Blink then
-		moveBehind(attacker, victim)
 	end
 end
 
 ----------------------------------------------------------------------
 -- Attacking
 ----------------------------------------------------------------------
-local function startMove(fighter, move)
+-- The client says who it is aiming at; this decides whether that is possible.
+-- Dummies have no client, so they aim at whoever is closest.
+local function checkTarget(fighter, move, claimed)
+	if not move.Seek then
+		return nil
+	end
+	local reach = move.Seek + CONFIG.TargetSlack
+	local best, bestDistance
+	for model, other in pairs(fighters) do
+		if other ~= fighter and isActive(other) and (model == claimed or not fighter.session) then
+			local distance = (other.root.Position - fighter.root.Position).Magnitude
+			if distance <= reach and (not best or distance < bestDistance)
+				and Hitbox.isClear(fighter.root.Position, other.root.Position, fighters) then
+				best, bestDistance = other, distance
+			end
+		end
+	end
+	return best, bestDistance
+end
+
+local function blinkTo(fighter, move, target, distance)
+	if fighter.session then
+		-- Their own client moves them; give it exactly enough allowance to get there
+		MovementService.allow(fighter.session, distance + 12)
+		MovementService.allowRise(fighter.session, math.max(0, target.root.Position.Y - fighter.root.Position.Y) + 6)
+		return
+	end
+	local action = fighter.action
+	task.delay(CONFIG.BlinkTime, function()
+		if fighter.action == action and isActive(fighter) and isActive(target) then
+			local angle = target.stunnedUntil > os.clock() and move.Blink or 0
+			moveTo(fighter, Blink.around(fighter.root, target.root, angle, fighter.chainInAir))
+		end
+	end)
+end
+
+-- Homing shots: shared out between everyone in front, each one its own hit.
+local function throwMissiles(fighter, move, time)
+	local victims = Hitbox.find(fighter, move, fighters, time)
+	local origin = fighter.root.Position
+	table.sort(victims, function(a, b)
+		return (a.root.Position - origin).Magnitude < (b.root.Position - origin).Magnitude
+	end)
+	local count = math.min(#victims, move.Missiles)
+	local models = {}
+	for i = 1, move.Missiles do
+		local victim = count > 0 and victims[(i - 1) % count + 1]
+		if victim then
+			models[i] = victim.model
+			local last = i + count > move.Missiles
+			task.delay(Styles.missileTime(move, i, (victim.root.Position - origin).Magnitude), function()
+				if isActive(victim) and fighters[fighter.model] == fighter then
+					resolveHit(fighter, victim, move, last and #move.Damages or 1)
+				end
+			end)
+		end
+	end
+	broadcast(origin, nil, "Missiles", fighter.model, move.Id, models)
+end
+
+local function startMove(fighter, move, claimed)
 	local now = os.clock()
 	CombatService.setBlocking(fighter, false)
 	fighter.action += 1
@@ -339,10 +429,14 @@ local function startMove(fighter, move)
 	if session and move.Step then
 		MovementService.allow(session, move.Step[1] * move.Step[2] * 1.35)
 	end
+	local target, distance = checkTarget(fighter, move, claimed)
+	if target and move.Blink then
+		blinkTo(fighter, move, target, distance)
+	end
 	broadcast(fighter.root.Position, session and session.player, "Swing", fighter.model, move.Id)
 
 	local action = fighter.action
-	for _, hitTime in ipairs(move.Hits) do
+	for index, hitTime in ipairs(move.Hits) do
 		task.delay(hitTime, function()
 			if fighter.action ~= action or not isActive(fighter) then
 				return -- interrupted
@@ -351,8 +445,19 @@ local function startMove(fighter, move)
 			if session then
 				rewind = math.min(session.player:GetNetworkPing(), CONFIG.MaxRewind)
 			end
-			for _, victim in ipairs(Hitbox.find(fighter, move, fighters, os.clock() - rewind)) do
-				resolveHit(fighter, victim, move)
+			local time = os.clock() - rewind
+			if move.Missiles then
+				throwMissiles(fighter, move, time)
+				return
+			end
+			local victims = Hitbox.find(fighter, move, fighters, time)
+			-- The checked target is hit even if the blink hasn't reached the server yet
+			if target and isActive(target) and not table.find(victims, target)
+				and (target.root.Position - fighter.root.Position).Magnitude <= move.Seek + CONFIG.TargetSlack * 2 then
+				table.insert(victims, target)
+			end
+			for _, victim in ipairs(victims) do
+				resolveHit(fighter, victim, move, index)
 				if fighter.action ~= action then
 					return -- a perfect block stopped the rest of the swing
 				end
@@ -362,7 +467,8 @@ local function startMove(fighter, move)
 end
 
 -- kind: "Light" or "Heavy". Returns true if the attack started or was queued.
-function CombatService.attack(fighter, kind, inAir, launch)
+-- target: the model they are aiming at, if any.
+function CombatService.attack(fighter, kind, inAir, launch, target)
 	local now = os.clock()
 	if not isActive(fighter) or now < fighter.stunnedUntil then
 		return false
@@ -375,7 +481,7 @@ function CombatService.attack(fighter, kind, inAir, launch)
 		fighter.buffered = true
 		task.delay(wait, function()
 			fighter.buffered = false
-			CombatService.attack(fighter, kind, inAir, launch)
+			CombatService.attack(fighter, kind, inAir, launch, target)
 		end)
 		return true
 	end
@@ -387,7 +493,8 @@ function CombatService.attack(fighter, kind, inAir, launch)
 		end
 		fighter.heavyReadyAt = now + move.Cooldown
 		fighter.chainIndex = 0
-		startMove(fighter, move)
+		fighter.chainInAir = inAir
+		startMove(fighter, move, target)
 		return true
 	end
 
@@ -398,7 +505,7 @@ function CombatService.attack(fighter, kind, inAir, launch)
 	fighter.chainIndex = index
 	fighter.chainInAir = inAir
 	fighter.chainUntil = now + move.Length + CONFIG.ComboReset
-	startMove(fighter, move)
+	startMove(fighter, move, target)
 	return true
 end
 
@@ -423,7 +530,7 @@ local function update(dt)
 	end
 end
 
-local function onRequest(player, action, a, b)
+local function onRequest(player, action, a, b, target)
 	local session = SessionService.get(player)
 	local fighter = player.Character and fighters[player.Character]
 	if not fighter or not session or fighter.session ~= session or session.state ~= "Alive" then
@@ -432,7 +539,7 @@ local function onRequest(player, action, a, b)
 	if action == "Block" then
 		CombatService.setBlocking(fighter, a == true)
 	elseif (action == "Light" or action == "Heavy") and requests:try(player, 0.05) then
-		CombatService.attack(fighter, action, a == true, b == true)
+		CombatService.attack(fighter, action, a == true, b == true, target)
 	end
 end
 

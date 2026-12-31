@@ -117,7 +117,8 @@ local function crackle(position, color, count, length)
 end
 
 -- A flat ring that grows: two curved beams, each half a circle
-local function ring(cframe, color, radius, time, width)
+-- follow: a part to stay centred on. from: starting radius, so a ring can also close in.
+local function ring(cframe, color, radius, time, width, follow, from)
 	local host = newPart("Ring", cframe)
 	host.Parent = scene()
 	local right, left = Instance.new("Attachment"), Instance.new("Attachment")
@@ -136,10 +137,17 @@ local function ring(cframe, color, radius, time, width)
 		beams[side] = beam
 	end
 	task.spawn(function()
-		local start = os.clock()
+		local began = os.clock()
 		while true do
-			local t = math.min(1, (os.clock() - start) / time)
-			local r = math.max(0.1, radius * (1 - (1 - t) ^ 3))
+			local t = math.min(1, (os.clock() - began) / time)
+			local start = from or 0
+			local r = math.max(0.1, start + (radius - start) * (1 - (1 - t) ^ 3))
+			if follow then
+				if not follow.Parent then
+					break
+				end
+				host.CFrame = CFrame.new(follow.Position) * cframe * CFrame.Angles(0, t * 4, 0)
+			end
 			for side, beam in pairs(beams) do
 				-- Beams leave along each attachment's X axis; both point the same way to make a half circle
 				beam.CurveSize0 = side * r * 4 / 3
@@ -244,7 +252,7 @@ function CombatEffects.guardBreak(model, position, color)
 	ball(position, color, 5, 0.3)
 end
 
--- A swing that draws its own shape when it lands. kind: "ring", "sphere" or "ground"
+-- A swing that draws its own shape when it lands. kind: "ring" or "ground"
 function CombatEffects.burst(kind, root, move, color, glow)
 	if kind == "ring" then
 		local cframe = root.CFrame * CFrame.new(0, 0.5, -3) * CFrame.Angles(math.pi / 2, 0, 0)
@@ -252,10 +260,6 @@ function CombatEffects.burst(kind, root, move, color, glow)
 		if not low() then
 			ring(cframe * CFrame.new(0, 3, 0), color, 7.5, 0.38, 0.5)
 		end
-	elseif kind == "sphere" then
-		ball(root.Position, color, move.Radius, 0.42, Enum.Material.ForceField)
-		ring(CFrame.new(root.Position), glow, move.Radius, 0.42, 0.9)
-		crackle(root.Position, glow, 8, move.Radius)
 	elseif kind == "ground" then
 		local centre = root.Position + root.CFrame.LookVector * 5 - Vector3.new(0, 2.6, 0)
 		ring(CFrame.new(centre), glow, move.Range + 2, 0.4, 1)
@@ -270,6 +274,186 @@ end
 function CombatEffects.blink(position, color, glow)
 	ball(position, color, 4, 0.22)
 	crackle(position, glow, 6, 6)
+end
+
+----------------------------------------------------------------------
+-- Each character's own look
+----------------------------------------------------------------------
+-- A see-through copy of someone's body. drift: where it slides to while it fades.
+local function ghost(model, color, time, cframe, drift)
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return
+	end
+	local copy = Instance.new("Folder")
+	copy.Name = "Ghost"
+	for _, part in ipairs(model:GetChildren()) do
+		if part:IsA("BasePart") and part ~= root and part.Transparency < 1 then
+			local clone = part:Clone()
+			clone:ClearAllChildren()
+			clone.Anchored = true
+			clone.CanCollide = false
+			clone.CanQuery = false
+			clone.CanTouch = false
+			clone.CastShadow = false
+			clone.Material = Enum.Material.Neon
+			clone.Color = color
+			clone.Transparency = 0.45
+			clone.CFrame = cframe * root.CFrame:ToObjectSpace(part.CFrame)
+			clone.Parent = copy
+			tween(clone, time, { Transparency = 1, CFrame = drift and clone.CFrame + drift or clone.CFrame })
+		end
+	end
+	copy.Parent = scene()
+	removeAfter(copy, time + 0.05)
+end
+
+-- Amani: a copy left where he just was
+function CombatEffects.afterimage(model, color, time, cframe)
+	if not low() then
+		ghost(model, color, time, cframe)
+	end
+end
+
+function CombatEffects.streak(from, to, glow)
+	for i = 1, low() and 1 or 3 do
+		local offset = Vector3.new(0, i * 1.2 - 2.4, 0)
+		bolt(from + offset, to + offset, glow, 0.35)
+	end
+end
+
+-- Khalil: the victim's soul is pulled out of them towards him
+function CombatEffects.soul(model, color, cframe, toward)
+	ghost(model, color, 0.6, cframe, (toward - cframe.Position) * 0.7 + Vector3.new(0, 1, 0))
+	bolt(cframe.Position, toward, color, 0.5)
+end
+
+-- Kapri: rings turn around whoever he is holding, or close in on them when he makes a fist
+function CombatEffects.telekinesis(root, color, glow, time, crush)
+	time = math.min(time, 0.6)
+	local from, to = crush and 5.5 or 2, crush and 1.4 or 3.4
+	ring(CFrame.Angles(0.35, 0, 0.2), glow, to, time, 0.45, root, from)
+	ring(CFrame.Angles(-0.9, 0, 0.5), color, to, time, 0.6, root, from)
+	if not low() then
+		ring(CFrame.Angles(1.2, 0, -0.4), color, to, time, 0.45, root, from)
+	end
+	if crush then
+		crackle(root.Position, glow, 5, 3.5)
+	end
+end
+
+-- Jeremiah: three claw marks across the front of a swipe
+function CombatEffects.claws(root, left, glow)
+	local side = left and -1 or 1
+	for i = -1, 1 do
+		local a = root.CFrame * Vector3.new(side * 4, 2.6 + i * 0.9, -3.5)
+		local b = root.CFrame * Vector3.new(side * -4, -1.4 + i * 0.9, -5)
+		bolt(a, b, glow, 0.6)
+	end
+end
+
+function CombatEffects.field(position, direction, color)
+	local wall = newPart("Field", CFrame.lookAt(position, position + direction), Vector3.new(11, 11, 0.6))
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.Sphere
+	mesh.Parent = wall
+	wall.Material = Enum.Material.ForceField
+	wall.Color = color
+	wall.Transparency = 0
+	wall.Parent = scene()
+	tween(wall, 0.45, { Transparency = 1 }, Enum.EasingStyle.Cubic)
+	removeAfter(wall, 0.5)
+	crackle(position, color, 6, 6)
+end
+
+-- Someone hits the floor: cracks, sparks and a ring where they land
+function CombatEffects.slam(root, color, glow)
+	task.spawn(function()
+		local began = os.clock()
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { root.Parent, scene() }
+		params.RespectCanCollide = true
+		while os.clock() - began < 0.35 and root.Parent do
+			local ground = workspace:Raycast(root.Position, Vector3.new(0, -5, 0), params)
+			if ground then
+				local at = ground.Position + Vector3.new(0, 0.15, 0)
+				ring(CFrame.new(at), glow, 9, 0.4, 1)
+				sparks(at, color, 26, 45, 1.3)
+				for i = 1, low() and 3 or 7 do
+					local angle = i / 7 * math.pi * 2 + random:NextNumber(-0.3, 0.3)
+					bolt(at, at + Vector3.new(math.cos(angle), 0.03, math.sin(angle)) * random:NextNumber(5, 9), glow, 0.35)
+				end
+				return
+			end
+			task.wait()
+		end
+	end)
+end
+
+local function orb(name, position, color, size)
+	local part = newPart(name, CFrame.new(position), Vector3.one * size)
+	part.Shape = Enum.PartType.Ball
+	part.Material = Enum.Material.Neon
+	part.Color = color
+	part.Transparency = 0.15
+	part.Parent = scene()
+	return part
+end
+
+-- The soul bomb growing above Khalil's head
+function CombatEffects.charge(root, time, color, glow)
+	local bomb = orb("SoulBomb", root.Position + Vector3.new(0, 6, 0), color, 0.5)
+	task.spawn(function()
+		local began = os.clock()
+		while os.clock() - began < time and root.Parent do
+			local t = (os.clock() - began) / time
+			bomb.Size = Vector3.one * (0.5 + 4.5 * t)
+			bomb.CFrame = CFrame.new(root.Position + Vector3.new(0, 5 + t * 1.5, 0))
+			if random:NextNumber() < 0.4 then
+				crackle(bomb.Position, glow, 1, 2 + 3 * t)
+			end
+			task.wait()
+		end
+		bomb:Destroy()
+	end)
+end
+
+-- One piece of the bomb: swings wide, then homes in
+function CombatEffects.missile(root, target, i, time, range, color, glow)
+	local from = root.Position + Vector3.new(0, 6, 0)
+	local straight = root.Position + root.CFrame.LookVector * range * 0.8
+	local spread = root.CFrame.RightVector * (i - 3) * 7 + Vector3.new(0, 5 + i % 2 * 4, 0)
+	local part = orb("SoulPiece", from, color, 1.7)
+	local a, b = Instance.new("Attachment"), Instance.new("Attachment")
+	a.Position, b.Position = Vector3.new(0, 0.6, 0), Vector3.new(0, -0.6, 0)
+	a.Parent, b.Parent = part, part
+	local trail = Instance.new("Trail")
+	trail.Attachment0, trail.Attachment1 = a, b
+	trail.Color = ColorSequence.new(glow, color)
+	trail.Transparency = NumberSequence.new(0.1, 1)
+	trail.LightEmission = 1
+	trail.Lifetime = 0.25
+	trail.FaceCamera = true
+	trail.Parent = part
+	task.spawn(function()
+		local began = os.clock()
+		while true do
+			local t = math.min(1, (os.clock() - began) / time)
+			local goal = target and target.Parent and target.Position or straight
+			local middle = (from + goal) / 2 + spread
+			part.CFrame = CFrame.new(from:Lerp(middle, t):Lerp(middle:Lerp(goal, t), t))
+			if t >= 1 then
+				break
+			end
+			task.wait()
+		end
+		if not target then
+			sparks(part.Position, color, 8, 20, 0.8)
+		end
+		part.Transparency = 1
+		removeAfter(part, 0.3)
+	end)
 end
 
 ----------------------------------------------------------------------

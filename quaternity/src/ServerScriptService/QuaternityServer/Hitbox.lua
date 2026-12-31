@@ -44,26 +44,27 @@ local function reaches(move, origin, position)
 		and -offset.Z >= -BODY_RADIUS
 end
 
-local function wallBetween(from, to, models)
+-- Is there a clear line between two points, ignoring every fighter?
+function Hitbox.isClear(from, to, fighters)
+	local models = {}
+	for model in pairs(fighters) do
+		table.insert(models, model)
+	end
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = models
 	params.RespectCanCollide = true
-	return workspace:Raycast(from, to - from, params) ~= nil
+	return workspace:Raycast(from, to - from, params) == nil
 end
 
 -- fighters: { [model] = fighter }. Returns the fighters this move touches.
 function Hitbox.find(attacker, move, fighters, time)
 	local origin = attacker.root.CFrame
-	local models = {}
-	for model in pairs(fighters) do
-		table.insert(models, model)
-	end
 	local found = {}
 	for _, victim in pairs(fighters) do
 		if victim ~= attacker and victim.humanoid.Health > 0 then
 			local position = Hitbox.positionAt(victim, time)
-			if reaches(move, origin, position) and not wallBetween(origin.Position, position, models) then
+			if reaches(move, origin, position) and Hitbox.isClear(origin.Position, position, fighters) then
 				table.insert(found, victim)
 			end
 		end

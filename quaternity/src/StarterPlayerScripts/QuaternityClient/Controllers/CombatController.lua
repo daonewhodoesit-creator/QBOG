@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Quaternity = ReplicatedStorage:WaitForChild("Quaternity")
+local Blink = require(Quaternity:WaitForChild("Blink"))
 local CONFIG = require(Quaternity:WaitForChild("CombatConfig"))
 local Characters = require(Quaternity:WaitForChild("Characters"))
 local Network = require(Quaternity:WaitForChild("Network"))
@@ -77,6 +78,12 @@ end
 
 -- cone: how far off the aim they can be, as a dot product (-1 = any direction)
 local function findTarget(aim, range, cone)
+	-- Stay on whoever the combo is on: teleporting behind them puts them behind the camera's aim
+	local current = body.target
+	if current and current.Parent and current.Parent:GetAttribute("Stunned")
+		and (current.Position - body.root.Position).Magnitude <= range then
+		return current
+	end
 	local best, bestScore
 	for _, model in ipairs(CollectionService:GetTagged("Fighter")) do
 		local root = model:FindFirstChild("HumanoidRootPart")
@@ -131,21 +138,81 @@ local function lunge(move, target, inAir)
 	end
 end
 
+-- Teleport (Kapri) or streak (Amani): show it leaving one place and arriving at another
+local function showBlink(model, move, from, to)
+	local color, glow = colorsOf(model)
+	if move.Fx == "Speed" then
+		CombatEffects.afterimage(model, color, 0.3, from)
+		CombatEffects.streak(from.Position, to.Position, glow)
+		Sounds.play("Dodge", to.Position)
+	else
+		CombatEffects.blink(from.Position, color, glow)
+		CombatEffects.blink(to.Position, color, glow)
+		Sounds.play("Blink", to.Position)
+	end
+end
+
 local function swing(model, move)
 	AnimationController.swing(model, move)
 	local root = model:FindFirstChild("HumanoidRootPart")
-	if root then
-		Sounds.play(move.Heavy and "HeavySwing" or "Swing", root.Position)
+	if not root then
+		return
 	end
-	if move.Burst then
-		task.delay(move.Hits[1], function()
-			if root and root.Parent and AnimationController.currentMove(model) == move then
-				local color, glow = colorsOf(model)
-				CombatEffects.burst(move.Burst, root, move, color, glow)
-				Sounds.play("Burst", root.Position)
+	local color, glow = colorsOf(model)
+	Sounds.play(move.Heavy and "HeavySwing" or "Swing", root.Position)
+
+	local function at(time, effect)
+		task.delay(time, function()
+			if root.Parent and AnimationController.currentMove(model) == move then
+				effect()
 			end
 		end)
 	end
+	if move.Blink and model ~= body.model then
+		local from = root.CFrame
+		at(CONFIG.BlinkTime + 0.06, function()
+			if (root.Position - from.Position).Magnitude > 2 then
+				showBlink(model, move, from, root.CFrame)
+			end
+		end)
+	end
+	for _, hitTime in ipairs(move.Hits) do
+		if move.Fx == "Claw" and not move.Burst then
+			at(hitTime - 0.03, function()
+				CombatEffects.claws(root, move.Swings[1][2] == "ClawL", glow)
+			end)
+		elseif move.Fx == "Speed" and #move.Hits == 4 then
+			at(hitTime, function() -- the drag leaves copies of him behind
+				CombatEffects.afterimage(model, color, 0.3, root.CFrame)
+			end)
+		end
+	end
+	if move.Missiles then
+		CombatEffects.charge(root, move.Hits[1], color, glow)
+	elseif move.Burst then
+		at(move.Hits[#move.Hits], function()
+			CombatEffects.burst(move.Burst, root, move, color, glow)
+			Sounds.play("Burst", root.Position)
+		end)
+	end
+end
+
+local function blinkTo(move, target, inAir)
+	local current, started = body, body.busyUntil
+	task.delay(CONFIG.BlinkTime, function()
+		if body ~= current or body.busyUntil ~= started or isStunned() or not target.Parent then
+			return
+		end
+		-- Blind spots only open up once they're reeling; a raised guard is met head on
+		local angle = target.Parent:GetAttribute("Stunned") and move.Blink or 0
+		local cframe = Blink.around(body.root, target, angle, inAir)
+		if cframe then
+			local from = body.root.CFrame
+			body.root.CFrame = cframe
+			body.root.AssemblyLinearVelocity = Vector3.zero
+			showBlink(body.model, move, from, cframe)
+		end
+	end)
 end
 
 local function startMove(kind)
@@ -168,16 +235,21 @@ local function startMove(kind)
 	body.busyUntil = now + move.Length
 	body.blockSent = false
 	AnimationController.predictBlock(body.model, false)
-	combatAction:FireServer(kind, inAir, launch)
 
 	local aim = aimDirection()
-	local target = findTarget(aim, (move.Radius or move.Range) + LOCK_RANGE, LOCK_CONE)
+	local target = findTarget(aim, math.max(move.Seek or 0, (move.Radius or move.Range) + LOCK_RANGE), LOCK_CONE)
+	body.target = target
+	-- The server checks for itself whether this target can be reached
+	combatAction:FireServer(kind, inAir, launch, target and target.Parent)
 	local face = target and flat(target.Position - body.root.Position) or aim
 	turnTo(face)
 	if move.Step then
 		lunge(move, target, inAir)
 	end
 	swing(body.model, move)
+	if move.Blink and target and (target.Position - body.root.Position).Magnitude <= move.Seek then
+		blinkTo(move, target, inAir)
+	end
 end
 
 local function tryAttack(kind)
@@ -306,7 +378,31 @@ function onEvent.Blink(model)
 	end
 end
 
-function onEvent.Hit(attacker, victim, moveId, result, damage)
+-- A force field appears where someone is about to hit it
+function onEvent.Field(attacker, position, direction)
+	if attacker then
+		local color = colorsOf(attacker)
+		CombatEffects.field(position, direction, color)
+		Sounds.play("Block", position)
+	end
+end
+
+-- victims: who each missile is chasing, nil for ones that hit nobody
+function onEvent.Missiles(attacker, moveId, victims)
+	local move = Styles.move(moveId)
+	local root = attacker and attacker:FindFirstChild("HumanoidRootPart")
+	if move and root then
+		local color, glow = colorsOf(attacker)
+		for i = 1, move.Missiles do
+			local target = victims[i] and victims[i]:FindFirstChild("HumanoidRootPart")
+			local distance = target and (target.Position - root.Position).Magnitude or move.Range
+			CombatEffects.missile(root, target, i, Styles.missileTime(move, i, distance), move.Range, color, glow)
+		end
+		Sounds.play("Burst", root.Position)
+	end
+end
+
+function onEvent.Hit(attacker, victim, moveId, result, damage, index)
 	local move = Styles.move(moveId)
 	local root = victim and victim:FindFirstChild("HumanoidRootPart")
 	local attackerRoot = attacker and attacker:FindFirstChild("HumanoidRootPart")
@@ -324,13 +420,27 @@ function onEvent.Hit(attacker, victim, moveId, result, damage)
 		local current = AnimationController.currentMove(victim)
 		local armored = current and current.Armor and not move.Heavy
 		if not armored then
-			local thrown = move.Launch or move.Suspend or move.Slam or move.KnockDown
+			local spec = Styles.effect(move, index)
+			local lifted = spec.Hold and spec.Hold[1] > 0 or move.On ~= nil or move.Fx == "Telekinesis" and spec.Hold
+			local thrown = lifted or spec.Launch or spec.Suspend or spec.Slam or spec.Bounce or spec.KnockDown
 			AnimationController.react(victim, thrown and "Launched" or "Hurt", thrown and move.Stun or math.min(move.Stun, 0.35))
 		end
-		CombatEffects.hit(victim, point, color, glow, move.Heavy)
+		local spec = Styles.effect(move, index)
+		CombatEffects.hit(victim, point, color, glow, move.Heavy and index >= #move.Damages)
+		if move.Fx == "Telekinesis" and spec.Hold then
+			CombatEffects.telekinesis(root, color, glow, spec.Hold[2], spec.Hold[1] == 0)
+		end
+		if spec.Drain then
+			CombatEffects.soul(victim, color, root.CFrame, attackerRoot.Position)
+		end
+		if spec.Slam then
+			CombatEffects.slam(root, color, glow)
+		end
 		Sounds.play(move.Heavy and "HeavyHit" or "Hit", point)
-		AnimationController.hitStop(attacker)
-		AnimationController.hitStop(victim)
+		if #move.Damages <= 2 then -- a barrage would freeze itself
+			AnimationController.hitStop(attacker)
+			AnimationController.hitStop(victim)
+		end
 	elseif result == "Blocked" then
 		CombatEffects.block(point, victimGlow)
 		Sounds.play("Block", point)

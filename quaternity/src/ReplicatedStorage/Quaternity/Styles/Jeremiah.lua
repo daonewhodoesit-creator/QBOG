@@ -1,23 +1,33 @@
 -- ReplicatedStorage.Quaternity.Styles.Jeremiah (ModuleScript)
--- Three slow, wide claw swipes that hit everyone in front of him. His heavy
--- can't be flinched and breaks guards. He blocks with a force field that covers
--- every side. Perfect block: the field bursts and throws everyone back.
+-- Demon claws, brute strength and force fields. Two wide claw swipes, a punch that
+-- sends you into a force field so you bounce straight back to him, then both fists
+-- on the way in. His heavy picks you up and puts you through the floor.
+-- He blocks with a field that covers every side; perfect block: it bursts.
 return {
 	Guard = 90,
 	Block = { Pose = "JeremiahGuard", AllAround = true },
 	PerfectBlock = "Repel",
 	Light = {
-		{ Damage = 6, Hits = { 0.18 }, Length = 0.46, Range = 8, Width = 11, Stun = 0.7, Push = 14, Step = { 38, 0.14 }, Swings = { { "ClawWindR", "ClawR" } } },
-		{ Damage = 6, Hits = { 0.18 }, Length = 0.46, Range = 8, Width = 11, Stun = 0.7, Push = 14, Step = { 38, 0.14 }, Swings = { { "ClawWindL", "ClawL" } } },
-		{ Damage = 11, Hits = { 0.26 }, Length = 0.8, Range = 9, Width = 11, Stun = 0.9, Push = 60, Lift = 24, KnockDown = true, Heavy = true, GuardDamage = 1.5,
-			Step = { 38, 0.2 }, Burst = "ground", Swings = { { "SmashWind", "Smash" } } },
+		{ Damage = 5, Hits = { 0.17 }, Length = 0.42, Range = 8, Width = 11, Seek = 10, Stun = 0.7, Push = 8, Step = { 42, 0.14 }, Fx = "Claw", Swings = { { "ClawWindR", "ClawR" } } },
+		{ Damage = 5, Hits = { 0.17 }, Length = 0.42, Range = 8, Width = 11, Seek = 10, Stun = 0.8, Push = 8, Step = { 42, 0.14 }, Fx = "Claw", Swings = { { "ClawWindL", "ClawL" } } },
+		-- Into the force field and back
+		{ Damage = 6, Hits = { 0.22 }, Length = 0.6, Range = 8, Width = 8, Seek = 10, Stun = 1.2, Bounce = 100, Heavy = true, Step = { 42, 0.16 }, Fx = "Claw",
+			Swings = { { "PunchWindR", "PunchR" } } },
+		-- Both fists from above
+		{ Damage = 9, Hits = { 0.26 }, Length = 0.8, Range = 10, Width = 11, Seek = 12, Stun = 1, Push = 30, Lift = 10, KnockDown = true, Heavy = true, GuardDamage = 1.5,
+			Step = { 40, 0.2 }, Fx = "Claw", Burst = "ground", Swings = { { "SmashWind", "Smash" } } },
 	},
-	Launcher = { Damage = 8, Hits = { 0.22 }, Length = 0.5, Range = 8, Width = 9, Stun = 1.1, Launch = true, Heavy = true, Step = { 38, 0.14 },
+	-- Flies up with an uppercut
+	Launcher = { Damage = 8, Hits = { 0.22 }, Length = 0.5, Range = 9, Width = 9, Seek = 12, Stun = 1.1, Launch = true, Heavy = true, Step = { 42, 0.14 }, Fx = "Claw",
 		Swings = { { "UppercutWind", "Uppercut" } } },
 	Air = {
-		{ Damage = 5, Hits = { 0.16 }, Length = 0.4, Range = 8, Width = 9, Stun = 0.8, Suspend = true, Step = { 40, 0.12 }, Swings = { { "ClawWindR", "ClawR" } } },
-		{ Damage = 11, Hits = { 0.24 }, Length = 0.7, Range = 8, Width = 9, Stun = 1.1, Slam = true, KnockDown = true, Heavy = true, Swings = { { "SmashWind", "Smash" } } },
+		{ Damage = 5, Hits = { 0.16 }, Length = 0.4, Range = 8, Width = 9, Seek = 10, Stun = 0.8, Suspend = true, Step = { 40, 0.12 }, Fx = "Claw", Swings = { { "ClawWindR", "ClawR" } } },
+		{ Damage = 5, Hits = { 0.16 }, Length = 0.4, Range = 8, Width = 9, Seek = 10, Stun = 0.85, Suspend = true, Step = { 40, 0.12 }, Fx = "Claw", Swings = { { "ClawWindL", "ClawL" } } },
+		{ Damage = 9, Hits = { 0.24 }, Length = 0.7, Range = 8, Width = 9, Seek = 10, Stun = 1.1, Slam = true, Follow = true, Push = 0, KnockDown = true, Heavy = true, Fx = "Claw",
+			Swings = { { "SmashWind", "Smash" } } },
 	},
-	Heavy = { Damage = 17, Hits = { 0.5 }, Length = 0.95, Range = 11, Width = 12, Stun = 1, Push = 70, Lift = 34, KnockDown = true, Heavy = true, Armor = true,
-		GuardBreak = true, Cooldown = 5, Step = { 34, 0.4 }, Burst = "ground", Swings = { { "SmashWind", "Smash" } } },
+	-- Grabs them, lifts them off their feet, slams them down
+	Heavy = { Damage = { 4, 13 }, Hits = { 0.42, 0.85 }, Length = 1.2, Range = 9, Width = 9, Seek = 11, Stun = 1.1, Slam = true, Push = 10, KnockDown = true, Heavy = true, Armor = true,
+		GuardBreak = true, On = { { Hold = { 3, 0.6 } } }, Cooldown = 5.5, Step = { 40, 0.34 }, Fx = "Claw", Burst = "ground",
+		Swings = { { "ClawWindR", "GrabLift" }, { "SmashWind", "Smash" } } },
 }

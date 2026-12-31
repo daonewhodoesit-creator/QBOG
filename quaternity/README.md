@@ -11,7 +11,7 @@ Anime-inspired supernatural fighting game for Roblox, built around Kapri, Amani,
   three training dummies in the middle of the plaza.
 - All four characters are dressed like the book cover, with lightning surging around them and the shrine gems.
 
-Not built yet: signature abilities (teleport, flight, souls, transformation) are Phase 3, then arenas, the open world,
+Not built yet: signature abilities on their own keys (free teleport, flight, soul form, transformation) are Phase 3, then arenas, the open world,
 awakenings with saved progress, and polish.
 
 ## Try it (2 minutes)
@@ -70,6 +70,7 @@ ReplicatedStorage
    │  └─ Kapri, Amani, Khalil, Jeremiah    every attack: damage, timing, reach, poses
    ├─ Poses (ModuleScript)                 hand-made animation poses
    ├─ Push (ModuleScript)                  dashes, lunges and knockback
+   ├─ Blink (ModuleScript)                 where teleport and streak attacks land
    └─ Remotes (Folder)                     created when the game starts
 ServerScriptService
 └─ QuaternityServer (Script)               starts the services
@@ -120,7 +121,7 @@ UIController ─────────────── SelectCharacter ─�
 |---|---|---|---|
 | `SelectCharacter` | RemoteFunction | client to server | rate, that the character exists, player state, 5 s switch cooldown |
 | `MoveAction` | RemoteEvent | client to server | known action, player alive, cooldown per action |
-| `CombatAction` | RemoteEvent | client to server | rate, player alive, not stunned, not mid-attack, heavy cooldown. The client only says "light", "heavy" or "block"; never who was hit |
+| `CombatAction` | RemoteEvent | client to server | rate, player alive, not stunned, not mid-attack, heavy cooldown. The client says "light", "heavy" or "block" and who it is aiming at; the server checks that target's distance and line of sight, and decides every hit itself |
 | `CombatEvent` | RemoteEvent | server to client | swings, hit results, knockback and blinks to show |
 | `MoveEffect` | UnreliableRemoteEvent | server to client | cosmetic only, sent to players within 250 studs |
 
@@ -138,13 +139,16 @@ making sure no wall is between you. It then applies damage, stun and knockback, 
 
 ### Fighting styles
 
+Each combo is built from that character's powers and how they fight in the book.
+
 | | Light chain | Air | Heavy | Perfect block |
 |---|---|---|---|---|
-| Kapri | 4 hits from 12 studs away; the last one teleports him behind the target | 3 hits | Force palm, longest reach and knockback | Freezes the attacker in midair |
-| Amani | 6 very fast hits that chase | 4 hits | Rush that crosses 28 studs and hits 3 times | Slips behind the attacker |
-| Khalil | 4 hits | 5 hits, the longest air combo | Soul pulse that lifts everyone near him | Absorbs the hit and heals 10 |
-| Jeremiah | 3 wide claw swipes that hit groups | 2 hits | Can't be flinched, breaks guards | Force field bursts and throws everyone back |
+| Kapri | Teleports in with a kick, teleports behind, freezes them in midair, crushes them with a closing fist, slams them down | Teleport kick, teleport strike, then drives them into the ground | Freezes them from 20 studs, then hurls them | Freezes the attacker in midair |
+| Amani | Four hits from four sides, a 5-punch barrage, then grabs them and drags them at full speed | Four hits from four sides, axe kick | Rush straight through, hitting 3 times | Slips behind the attacker |
+| Khalil | Two soul-charged hooks, a knee, pulls their soul out (heals 4), then throws them far | 5 hits with a soul pull (heals 3) and a spirit blast, the longest air combo | Soul bomb that splits into 5 homing pieces shared between everyone in front | Absorbs the hit and heals 10 |
+| Jeremiah | Two wide claw swipes, a punch into a force field that bounces them back, then both fists from above | Two claws, then smashes them down | Grabs, lifts and slams: can't be flinched, breaks guards | Force field bursts and throws everyone back |
 
+- Teleports and streaks only reach a blind spot when the target is already stunned. A raised guard is met head on, so blocking works.
 - Raising your guard turns you to the nearest fighter. Blocking stops hits from the front (Jeremiah's force field covers every side) but drains the white guard bar. An empty guard breaks.
 - Dashing dodges attacks for 0.22 s and drops your block.
 - Knockdowns give 1.1 s of protection, and 16 hits in a row always frees the victim, so no combo is endless.
@@ -154,7 +158,7 @@ making sure no wall is between you. It then applies damage, stun and knockback, 
 
 The place file and the installer do this for you. By hand, create them in this order, because each group uses the ones above it:
 
-1. `ReplicatedStorage.Quaternity`: GameConfig, CombatConfig, Signal, Network, Push, Poses, Characters and Styles, then the four
+1. `ReplicatedStorage.Quaternity`: GameConfig, CombatConfig, Signal, Network, Push, Blink, Poses, Characters and Styles, then the four
    characters inside each of those last two.
 2. `QuaternityServer` (Script), then inside it RateLimiter, WorldBuilder, Outfits, Hitbox and the `Services` folder:
    SessionService, WorldService, MovementService, CombatService, SpawnService, CharacterService, DummyService.
@@ -190,7 +194,7 @@ Nothing here blocks playing; each has a stand-in.
 
 | Asset | Stand-in now | How to add the real one |
 |---|---|---|
-| Character looks | Public hair, clothes and faces from the Roblox catalog, by id, chosen to match the book cover | Change the ids in `Characters/<Name>`, or put a `HumanoidDescription` named after the character in a `ServerStorage.QuaternityOutfits` folder |
+| Character looks | Public hair, clothes and faces from the Roblox catalog, by id, chosen to match the book cover, with serious faces | Change the ids in `Characters/<Name>`, or put a `HumanoidDescription` named after the character in a `ServerStorage.QuaternityOutfits` folder |
 | Combat animations | Hand-made poses in `Poses`, blended by code; nothing to upload | Edit the poses, or replace them with uploaded animations in Phase 7 |
 | Sprint and dash animations | Roblox's default run | Phase 3 |
 | Sound effects | Sounds that ship with Roblox, pitched and layered | Change the ids in `Effects/Sounds` |

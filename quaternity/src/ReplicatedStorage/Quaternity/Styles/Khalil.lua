@@ -1,25 +1,32 @@
 -- ReplicatedStorage.Quaternity.Styles.Khalil (ModuleScript)
--- Lives in the air: the longest air combo, and a heavy that sends everyone
--- around him up with it. Perfect block: absorbs the hit and heals.
+-- Souls and flight. Hooks and a knee to get close, then he pulls your soul half out
+-- of your body, takes some of its energy and throws you by the face. His heavy is
+-- the soul bomb that breaks into pieces and hunts people down. Longest air combo.
+-- Perfect block: absorbs the hit and heals.
 return {
 	Guard = 60,
 	Block = { Pose = "KhalilGuard" },
 	PerfectBlock = "Absorb",
 	Light = {
-		{ Damage = 4, Hits = { 0.12 }, Length = 0.33, Range = 8, Stun = 0.55, Step = { 30, 0.12 }, Swings = { { "SweepWind", "Sweep" } } },
-		{ Damage = 4, Hits = { 0.12 }, Length = 0.33, Range = 8, Stun = 0.55, Step = { 30, 0.12 }, Swings = { { "FlickWindL", "FlickL" } } },
-		{ Damage = 5, Hits = { 0.14 }, Length = 0.38, Range = 8, Stun = 0.65, Step = { 35, 0.12 }, Swings = { { "LiftWind", "KneeR" } } },
-		{ Damage = 6, Hits = { 0.18 }, Length = 0.62, Range = 9, Stun = 0.8, Push = 55, Lift = 28, KnockDown = true, Heavy = true, Swings = { { "PalmsWind", "Palms" } } },
+		{ Damage = 4, Hits = { 0.12 }, Length = 0.32, Range = 8, Seek = 10, Stun = 0.55, Push = 6, Step = { 40, 0.12 }, Fx = "Soul", Swings = { { "HookWindR", "HookR" } } },
+		{ Damage = 4, Hits = { 0.12 }, Length = 0.32, Range = 8, Seek = 10, Stun = 0.55, Push = 6, Step = { 40, 0.12 }, Fx = "Soul", Swings = { { "PunchWindL", "PunchL" } } },
+		-- Knee to the stomach
+		{ Damage = 4, Hits = { 0.14 }, Length = 0.36, Range = 8, Seek = 10, Stun = 0.7, Push = 4, Step = { 40, 0.12 }, Fx = "Soul", Swings = { { "HookWindR", "KneeR" } } },
+		-- Pulls the soul out
+		{ Damage = 3, Hits = { 0.2 }, Length = 0.5, Range = 9, Seek = 10, Stun = 0.95, Hold = { 2, 0.7 }, Drain = 4, Fx = "Soul", Swings = { { "Grip", "PullSoul" } } },
+		-- Grabs them by the face and throws
+		{ Damage = 7, Hits = { 0.22 }, Length = 0.7, Range = 9, Seek = 10, Stun = 0.9, Push = 80, Lift = 20, KnockDown = true, Heavy = true, Fx = "Soul", Swings = { { "ThrowWind", "Throw" } } },
 	},
-	Launcher = { Damage = 5, Hits = { 0.16 }, Length = 0.42, Range = 8, Stun = 1.2, Launch = true, Step = { 30, 0.1 }, Swings = { { "LiftWind", "Lift" } } },
+	Launcher = { Damage = 5, Hits = { 0.16 }, Length = 0.42, Range = 9, Seek = 10, Stun = 1.2, Launch = true, Fx = "Soul", Swings = { { "LiftWind", "Lift" } } },
 	Air = {
-		{ Damage = 3, Hits = { 0.11 }, Length = 0.29, Range = 9, Stun = 0.7, Suspend = true, Step = { 35, 0.1 }, Swings = { { "FlickWindR", "FlickR" } } },
-		{ Damage = 3, Hits = { 0.11 }, Length = 0.29, Range = 9, Stun = 0.7, Suspend = true, Step = { 35, 0.1 }, Swings = { { "FlickWindL", "FlickL" } } },
-		{ Damage = 3, Hits = { 0.12 }, Length = 0.3, Range = 9, Stun = 0.7, Suspend = true, Step = { 35, 0.1 }, Swings = { { "KickWindR", "KickR" } } },
-		{ Damage = 3, Hits = { 0.12 }, Length = 0.3, Range = 9, Stun = 0.7, Suspend = true, Step = { 35, 0.1 }, Swings = { { "LiftWind", "KneeR" } } },
-		{ Damage = 8, Hits = { 0.2 }, Length = 0.6, Range = 10, Stun = 1, Slam = true, KnockDown = true, Heavy = true, Swings = { { "PulseWind", "PressDown" } } },
+		{ Damage = 3, Hits = { 0.11 }, Length = 0.28, Range = 9, Seek = 12, Stun = 0.7, Suspend = true, Step = { 35, 0.1 }, Fx = "Soul", Swings = { { "HookWindR", "HookR" } } },
+		{ Damage = 3, Hits = { 0.11 }, Length = 0.28, Range = 9, Seek = 12, Stun = 0.7, Suspend = true, Step = { 35, 0.1 }, Fx = "Soul", Swings = { { "PunchWindL", "PunchL" } } },
+		{ Damage = 3, Hits = { 0.12 }, Length = 0.3, Range = 9, Seek = 12, Stun = 0.7, Suspend = true, Step = { 35, 0.1 }, Fx = "Soul", Swings = { { "HookWindR", "KneeR" } } },
+		{ Damage = 2, Hits = { 0.18 }, Length = 0.42, Range = 9, Seek = 12, Stun = 0.9, Suspend = true, Drain = 3, Fx = "Soul", Swings = { { "Grip", "PullSoul" } } },
+		-- Spirit blast straight down
+		{ Damage = 8, Hits = { 0.2 }, Length = 0.6, Range = 10, Seek = 12, Stun = 1, Slam = true, Push = 10, KnockDown = true, Heavy = true, Fx = "Soul", Swings = { { "PulseWind", "Palms" } } },
 	},
-	-- Soul pulse: a sphere that lifts everyone near him, ready for an air combo
-	Heavy = { Damage = 9, Hits = { 0.36 }, Length = 0.62, Radius = 12, Stun = 1.2, Launch = true, Heavy = true, GuardDamage = 2, Cooldown = 4.5,
-		Burst = "sphere", Swings = { { "PulseWind", "Pulse" } } },
+	-- Soul bomb: five pieces, shared between everyone in front of him
+	Heavy = { Damage = { 3, 3 }, Hits = { 0.5 }, Length = 0.8, Range = 45, Width = 30, Stun = 0.7, Push = 35, Lift = 14, Heavy = true, GuardDamage = 1.5, Cooldown = 5,
+		Missiles = 5, Speed = 75, Fx = "Soul", Swings = { { "BombHold", "Palms" } } },
 }

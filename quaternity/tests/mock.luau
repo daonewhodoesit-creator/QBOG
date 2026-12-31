@@ -247,6 +247,14 @@ function methods.GetNetworkPing()
 end
 
 function methods.SetStateEnabled() end
+function methods.Clone(self)
+	local copy = new(raw[self].class)
+	for key, value in raw[self].values do
+		copy[key] = value
+	end
+	return copy
+end
+function methods.ClearAllChildren() end
 function methods.RegisterCollisionGroup() end
 function methods.CollisionGroupSetCollidable() end
 function methods.GetDescendants(self)

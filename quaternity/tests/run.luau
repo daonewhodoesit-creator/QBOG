@@ -373,6 +373,13 @@ local function swing(f, kind, inAir, launch)
 	Mock.step(0.02)
 	return ok
 end
+local function total(move)
+	local sum = 0
+	for _, damage in move.Damages do
+		sum += damage
+	end
+	return sum
+end
 local IDS = { "Kapri", "Amani", "Khalil", "Jeremiah" }
 
 test("each full light chain lands every hit and stuns throughout", function()
@@ -382,8 +389,8 @@ test("each full light chain lands every hit and stuns throughout", function()
 			for i, move in styles.get(id).Light do
 				assert(swing(a), id .. " attack " .. i .. " refused")
 				Mock.step(move.Length - 0.02)
-				expected += move.Damage
-				-- Keep them in range: knockback isn't simulated, but Kapri's blink is
+				expected += total(move)
+				-- Knockback isn't simulated, but blinks are
 				a.root.CFrame = CFrame.lookAt(Vector3.new(500, 5, 0), Vector3.new(500, 5, -5))
 				if i < #styles.get(id).Light then
 					eq(b.model:GetAttribute("Stunned"), true, id .. " combo dropped after hit " .. i)
@@ -401,7 +408,7 @@ test("attack spam is refused, and one early press is buffered", function()
 		eq(swing(a), true, "buffered")
 		eq(swing(a), false, "second buffer")
 		Mock.step(0.45)
-		eq(lost(b), 12)
+		eq(lost(b), 10)
 	end)
 end)
 test("blocking stops damage from the front, not from behind", function()
@@ -410,12 +417,12 @@ test("blocking stops damage from the front, not from behind", function()
 		Mock.step(0.5)
 		swing(a)
 		Mock.step(0.3)
-		eq(lost(b), 0.25, "chip")
-		eq(b.guard, 52.5)
+		eq(lost(b), 0.2, "chip")
+		eq(b.guard, 53)
 		b.root.CFrame = CFrame.lookAt(b.root.Position, b.root.Position + Vector3.new(0, 0, -1))
 		swing(a)
 		Mock.step(0.3)
-		eq(lost(b), 2.75, "from behind")
+		eq(lost(b), 2.2, "from behind")
 	end)
 end)
 test("Jeremiah's force field covers his back", function()
@@ -425,7 +432,7 @@ test("Jeremiah's force field covers his back", function()
 		Mock.step(0.5)
 		swing(a)
 		Mock.step(0.3)
-		eq(lost(b), 0.25)
+		eq(lost(b), 0.2)
 	end)
 end)
 test("each character's perfect block does its own thing", function()
@@ -464,12 +471,12 @@ test("guards run out, break, and come back", function()
 	duel("Amani", "Amani", function(a, b)
 		combat.setBlocking(b, true)
 		Mock.step(0.5)
-		b.guard = 2
+		b.guard = 1
 		swing(a)
 		Mock.step(0.15)
 		eq(b.model:GetAttribute("Blocking"), false)
 		eq(b.model:GetAttribute("Stunned"), true)
-		eq(lost(b), 2.5)
+		eq(lost(b), 2)
 		b.guard = 10
 		Mock.step(3.5)
 		assert(b.guard > 30, "regenerated to " .. b.guard)
@@ -478,7 +485,7 @@ test("guards run out, break, and come back", function()
 		combat.setBlocking(b, true)
 		Mock.step(0.5)
 		swing(a, "Heavy")
-		Mock.step(0.6)
+		Mock.step(1)
 		eq(lost(b), 17, "Jeremiah's heavy goes through a block")
 	end)
 end)
@@ -486,8 +493,8 @@ test("Jeremiah's heavy can't be flinched by light hits", function()
 	duel("Jeremiah", "Amani", function(a, b)
 		swing(a, "Heavy")
 		swing(b)
-		Mock.step(0.6)
-		eq(lost(a), 2.5)
+		Mock.step(1)
+		eq(lost(a), 2)
 		eq(lost(b), 17)
 	end)
 	duel("Kapri", "Amani", function(a, b)
@@ -583,6 +590,7 @@ test("the client's chain matches the server's, with no corrections", function()
 		local session = Mock.require("server", Mock.server.Services.SessionService).get(me)
 		mover.teleport(session, CFrame.lookAt(Vector3.new(500, 5, 0), Vector3.new(500, 5, -5)))
 		Mock.workspace.CurrentCamera.CFrame = root(me).CFrame
+		enemy.root.CFrame = CFrame.new(500, 5, -5)
 		enemy.humanoid.Health = 200
 		enemy.protectedUntil = 0
 		Mock.warnings, Mock.sentToServer, Mock.sentToClients = {}, {}, {}
@@ -592,11 +600,15 @@ test("the client's chain matches the server's, with no corrections", function()
 		end
 		UIS.InputBegan:Fire({ KeyCode = "Unknown", UserInputType = Enum.UserInputType.MouseButton1 }, false)
 		Mock.step(time - 0.05, function(dt)
-			local push = root(me):FindFirstChild("Push")
-			if push then
-				root(me).CFrame += push.VectorVelocity * dt
+			for _, r in { root(me), enemy.root } do
+				local push = r:FindFirstChild("Push")
+				if push then
+					r.CFrame += push.VectorVelocity * dt
+				end
+				if r.Position.Y < 5 then -- the floor
+					r.CFrame += Vector3.new(0, 5 - r.Position.Y, 0)
+				end
 			end
-			enemy.root.CFrame = CFrame.new(500, 5, -5)
 		end)
 		UIS.InputEnded:Fire({ KeyCode = "Unknown", UserInputType = Enum.UserInputType.MouseButton1 }, false)
 		local lights = 0
@@ -606,7 +618,7 @@ test("the client's chain matches the server's, with no corrections", function()
 		eq(lights, #style.Light, id .. " attacks sent")
 		local damage = 0
 		for _, move in style.Light do
-			damage += move.Damage
+			damage += total(move)
 		end
 		eq(lost(enemy), damage, id .. " damage")
 		eq(#Mock.warnings, 0, id .. " corrections")
@@ -614,6 +626,94 @@ test("the client's chain matches the server's, with no corrections", function()
 	end
 	combat.unregister(enemy.model)
 	enemy.model:Destroy()
+end)
+test("Kapri and Amani reappear around a stunned target, but meet a guard head on", function()
+	for _, id in { "Kapri", "Amani" } do
+		duel(id, "Khalil", function(a, b)
+			local lights = styles.get(id).Light
+			swing(a)
+			Mock.step(lights[1].Length - 0.02)
+			assert(a.root.Position.Z > b.root.Position.Z, id .. " arrives in front")
+			for i = 2, id == "Kapri" and 2 or 3 do
+				swing(a)
+				Mock.step(lights[i].Length - 0.02)
+			end
+			assert(math.abs(a.root.Position.X - 500) > 1 or a.root.Position.Z < b.root.Position.Z, id .. " moves to a blind spot")
+			assert(a.root.CFrame.LookVector:Dot((b.root.Position - a.root.Position).Unit) > 0.99, id .. " faces them")
+		end)
+	end
+	duel("Kapri", "Khalil", function(a, b)
+		combat.setBlocking(b, true)
+		Mock.step(0.5)
+		for i = 1, 2 do
+			swing(a)
+			Mock.step(0.36)
+		end
+		assert(a.root.Position.Z > b.root.Position.Z)
+		eq(lost(b), 0.8, "both blocked")
+	end)
+end)
+test("Jeremiah's force field throws them back to him", function()
+	duel("Jeremiah", "Khalil", function(a, b)
+		for i = 1, 3 do
+			swing(a)
+			Mock.step(i < 3 and 0.4 or 0.24)
+		end
+		assert(b.root.Push.VectorVelocity.Z < -50, "flung away")
+		Mock.step(0.12)
+		assert(b.root.Push.VectorVelocity.Z > 50, "thrown back")
+	end)
+end)
+test("Khalil's soul bomb is shared out and can be dodged; pulling a soul heals him", function()
+	local mover = Mock.require("server", Mock.server.Services.MovementService)
+	local session = Mock.require("server", Mock.server.Services.SessionService).get(me)
+	mover.teleport(session, CFrame.new(300, 5, 300)) -- out of the way
+	duel("Khalil", "Kapri", function(a, b)
+		local c = fighter("Kapri", Vector3.new(504, 5, -25), Vector3.new(0, 0, 1))
+		Mock.step(0.1)
+		swing(a, "Heavy")
+		Mock.step(1.5)
+		eq(lost(b), 9, "nearest takes three")
+		eq(lost(c), 6, "the other takes two")
+		Mock.step(4)
+		c.dodgeUntil = Mock.now + 3
+		swing(a, "Heavy")
+		Mock.step(1.5)
+		eq(lost(c), 6, "dodged")
+		combat.unregister(c.model)
+		c.model:Destroy()
+	end)
+	duel("Khalil", "Kapri", function(a)
+		a.humanoid.Health = 100
+		for i = 1, 4 do
+			swing(a)
+			Mock.step(styles.get("Khalil").Light[i].Length - 0.02)
+		end
+		eq(a.humanoid.Health, 104)
+	end)
+end)
+test("Amani's drag carries them along with him", function()
+	duel("Amani", "Khalil", function(a, b)
+		local lights = styles.get("Amani").Light
+		for i = 1, 5 do
+			swing(a)
+			Mock.step(lights[i].Length - 0.02)
+		end
+		swing(a)
+		Mock.step(0.1)
+		local mine, theirs = a.root.Push.VectorVelocity, b.root.Push.VectorVelocity
+		assert(mine.Magnitude > 80 and (mine - theirs).Magnitude < 2)
+	end)
+end)
+test("a claimed target out of reach is not hit", function()
+	local far = fighter("Khalil", root(me).Position + Vector3.new(0, 0, 60), Vector3.new(0, 0, 1))
+	Mock.step(4)
+	remotes.CombatAction.OnServerEvent:Fire(me, "Light", false, false, far.model)
+	remotes.CombatAction.OnServerEvent:Fire(me, "Light", false, false, "nonsense")
+	Mock.step(1)
+	eq(lost(far), 0)
+	combat.unregister(far.model)
+	far.model:Destroy()
 end)
 test("junk combat requests are ignored", function()
 	Mock.sentToClients = {}

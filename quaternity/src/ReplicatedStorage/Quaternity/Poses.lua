@@ -64,9 +64,20 @@ Poses.PressDown = { UT = { -16, 6, 0 }, H = { -22, 0, 0 }, RUA = { 48, 0, 8 }, R
 Poses.PalmsWind = { LT = { 0, 0, 0, 0, -0.2, 0 }, UT = { 8, 0, 0 }, RUA = { 50, 0, -12 }, RLA = { 120, 0, 0 }, RH = { 20, 0, 0 }, LUA = { 50, 0, 12 }, LLA = { 120, 0, 0 }, LH = { 20, 0, 0 } }
 Poses.Palms = with(LUNGE, { LT = { -6, 0, 0, 0, -0.35, 0 }, UT = { -20, 0, 0 }, H = { 8, 0, 0 }, RUA = { 106, 0, -6 }, RLA = { 0, 0, 0 }, RH = { 55, 0, 0 }, LUA = { 106, 0, 6 }, LLA = { 0, 0, 0 }, LH = { 55, 0, 0 } })
 
+Poses.Crush = { UT = { -6, 12, 0 }, H = { -8, -10, 0 }, RUA = { 78, 0, 6 }, RLA = { 70, 0, 0 }, RH = { -25, 0, 0 } }
+Poses.Grip = with(LUNGE, { LT = { -4, 10, 0, 0, -0.2, 0 }, UT = { -10, 16, 0 }, H = { 2, -16, 0 }, RUA = { 108, 0, 10 }, RLA = { 4, 0, 0 }, RH = { -15, 0, 0 }, LUA = { -15, 0, -22 }, LLA = { 45, 0, 0 } })
+Poses.ThrowWind = { LT = { 0, -20, 0 }, UT = { 10, -50, 0 }, H = { 0, 40, 0 }, RUA = { 110, 0, 70 }, RLA = { 50, 0, 0 }, LUA = { 60, 0, -20 }, LLA = { 40, 0, 0 } }
+Poses.Throw = with(LUNGE, { LT = { -8, 24, 0, 0, -0.4, 0 }, UT = { -24, 45, 0 }, H = { 10, -38, 0 }, RUA = { 75, 0, -30 }, RLA = { 5, 0, 0 }, LUA = { -35, 0, -35 }, LLA = { 30, 0, 0 } })
+
+-- Amani: running with someone in his grip
+Poses.Drag = { LT = { -14, 0, 0, 0, -0.3, 0 }, UT = { -26, 14, 0 }, H = { 26, -12, 0 }, RUA = { 100, 0, 8 }, RLA = { 5, 0, 0 }, LUA = { -65, 0, -18 }, LLA = { 30, 0, 0 } }
+
 -- Khalil: open, floating, both arms -----------------------------------
 Poses.PulseWind = with(HANG, { LT = { 0, 0, 0, 0, 0.3, 0 }, UT = { -22, 0, 0 }, H = { -22, 0, 0 }, RUA = { 72, 0, -45 }, RLA = { 95, 0, 0 }, LUA = { 72, 0, 45 }, LLA = { 95, 0, 0 } })
 Poses.Pulse = with(HANG, { LT = { 6, 0, 0, 0, 0.7, 0 }, UT = { 20, 0, 0 }, H = { 22, 0, 0 }, RUA = { 45, 0, 95 }, RLA = { 6, 0, 0 }, RH = { -30, 0, 0 }, LUA = { 45, 0, -95 }, LLA = { 6, 0, 0 }, LH = { -30, 0, 0 } })
+
+Poses.PullSoul = { UT = { 6, -34, 0 }, H = { -4, 30, 0 }, RUA = { 60, 0, 40 }, RLA = { 105, 0, 0 }, RH = { -20, 0, 0 }, LUA = { 70, 0, -10 }, LLA = { 30, 0, 0 }, LH = { 40, 0, 0 } }
+Poses.BombHold = with(HANG, { LT = { 4, 0, 0, 0, 0.4, 0 }, UT = { 12, 0, 0 }, H = { 16, 0, 0 }, RUA = { 165, 0, 28 }, RLA = { 25, 0, 0 }, RH = { -30, 0, 0 }, LUA = { 165, 0, -28 }, LLA = { 25, 0, 0 }, LH = { -30, 0, 0 } })
 
 -- Jeremiah: claws, whole body ------------------------------------------
 Poses.ClawWindR = with(CROUCH, { LT = { 0, -18, 0, 0, -0.3, 0 }, UT = { 6, -42, 0 }, H = { 0, 38, 0 }, RUA = { 150, 0, 48 }, RLA = { 55, 0, 0 }, RH = { -35, 0, 0 }, LUA = { 35, 0, -40 }, LLA = { 50, 0, 0 } })
@@ -74,6 +85,8 @@ Poses.ClawR = with(LUNGE, { LT = { -12, 26, 0, 0, -0.6, 0 }, UT = { -26, 40, 0 }
 Poses.ClawWindL, Poses.ClawL = mirror(Poses.ClawWindR), mirror(Poses.ClawR)
 Poses.SmashWind = { LT = { 10, 0, 0, 0, 0.2, 0 }, UT = { 22, 0, 0 }, H = { 5, 0, 0 }, RUA = { 178, 0, -8 }, RLA = { 45, 0, 0 }, LUA = { 178, 0, 8 }, LLA = { 45, 0, 0 }, RUL = { -15, 0, 5 }, RLL = { -30, 0, 0 }, LUL = { 30, 0, -5 }, LLL = { -50, 0, 0 } }
 Poses.Smash = with(CROUCH, { LT = { -16, 0, 0, 0, -1, 0 }, UT = { -42, 0, 0 }, H = { 26, 0, 0 }, RUA = { 60, 0, -10 }, RLA = { 8, 0, 0 }, LUA = { 60, 0, 10 }, LLA = { 8, 0, 0 } })
+
+Poses.GrabLift = with(LUNGE, { LT = { -2, 8, 0, 0, -0.2, 0 }, UT = { 4, 14, 0 }, H = { 14, -12, 0 }, RUA = { 128, 0, 6 }, RLA = { 6, 0, 0 }, LUA = { -20, 0, -45 }, LLA = { 60, 0, 0 } })
 
 -- Guards ---------------------------------------------------------------
 Poses.KapriGuard = { UT = { 0, 14, 0 }, H = { -4, -12, 0 }, RUA = { 96, 0, 10 }, RLA = { 6, 0, 0 }, RH = { 62, 0, 0 } }
