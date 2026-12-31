@@ -4029,7 +4029,7 @@ end
 -- Glowing things wash out towards white, so start from a stronger shade
 local function deep(color)
 	local h, sat, v = color:ToHSV()
-	return Color3.fromHSV(h, math.min(1, sat * 1.6 + 0.15), v * 0.75)
+	return Color3.fromHSV(h, math.min(1, sat * 1.4 + 0.05), v * 0.8)
 end
 
 -- A see-through copy of someone's body. drift: where it slides to while it fades.
