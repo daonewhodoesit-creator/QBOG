@@ -2382,6 +2382,7 @@ local CombatController = {
 
 local LOCK_RANGE = 10 -- extra studs beyond a move's reach that it will turn towards someone
 local LOCK_CONE = 0.35 -- how far off your aim a target can be (dot product)
+local GUARD_RANGE = 22 -- raising your guard turns you to the nearest fighter within this
 local STOP_DISTANCE = 4 -- lunges end this far from the target
 local ATTACK_SPEED = 0.3 -- share of walking speed while attacking
 local JUMP_MEMORY = 0.25 -- holding jump counts for a launcher this long after the last jump signal
@@ -2427,7 +2428,8 @@ local function aimDirection()
 	return direction.Magnitude > 0.01 and direction.Unit or flat(body.root.CFrame.LookVector)
 end
 
-local function findTarget(aim, range)
+-- cone: how far off the aim they can be, as a dot product (-1 = any direction)
+local function findTarget(aim, range, cone)
 	local best, bestScore
 	for _, model in ipairs(CollectionService:GetTagged("Fighter")) do
 		local root = model:FindFirstChild("HumanoidRootPart")
@@ -2436,7 +2438,7 @@ local function findTarget(aim, range)
 			local offset = root.Position - body.root.Position
 			local distance = offset.Magnitude
 			local facing = distance > 0.5 and flat(offset).Unit:Dot(aim) or 1
-			if distance <= range and (facing >= LOCK_CONE or distance < 4) then
+			if distance <= range and (facing >= cone or distance < 4) then
 				local score = distance - facing * 6
 				if not best or score < bestScore then
 					best, bestScore = root, score
@@ -2445,6 +2447,12 @@ local function findTarget(aim, range)
 		end
 	end
 	return best
+end
+
+local function turnTo(direction)
+	if direction.Magnitude > 0.1 then
+		body.root.CFrame = CFrame.lookAt(body.root.Position, body.root.Position + direction)
+	end
 end
 
 ----------------------------------------------------------------------
@@ -2516,11 +2524,9 @@ local function startMove(kind)
 	combatAction:FireServer(kind, inAir, launch)
 
 	local aim = aimDirection()
-	local target = findTarget(aim, (move.Radius or move.Range) + LOCK_RANGE)
+	local target = findTarget(aim, (move.Radius or move.Range) + LOCK_RANGE, LOCK_CONE)
 	local face = target and flat(target.Position - body.root.Position) or aim
-	if face.Magnitude > 0.1 then
-		body.root.CFrame = CFrame.lookAt(body.root.Position, body.root.Position + face)
-	end
+	turnTo(face)
 	if move.Step then
 		lunge(move, target, inAir)
 	end
@@ -2549,8 +2555,16 @@ local function updateBlock(now, free)
 	if want ~= body.blockSent or (want and not agreed and now - body.blockSentAt > 0.4) then
 		body.blockSent = want
 		body.blockSentAt = now
+		body.guardTarget = want and findTarget(flat(body.root.CFrame.LookVector), GUARD_RANGE, -1) or nil
 		combatAction:FireServer("Block", want)
 		AnimationController.predictBlock(body.model, want)
+	end
+	-- Keep the guard towards whoever it was raised against; anyone else can still get behind it
+	local target = body.guardTarget
+	if want and target and target.Parent and (target.Position - body.root.Position).Magnitude < GUARD_RANGE then
+		turnTo(flat(target.Position - body.root.Position))
+	else
+		body.guardTarget = nil
 	end
 end
 
@@ -2581,7 +2595,7 @@ local function step()
 
 	MovementController.locked = stunned or attacking
 	MovementController.speedScale = stunned and 0 or attacking and ATTACK_SPEED or body.blockSent and CONFIG.BlockSpeed or 1
-	body.humanoid.AutoRotate = not (stunned or attacking)
+	body.humanoid.AutoRotate = not (stunned or attacking or body.guardTarget)
 	-- Holding jump means "launcher" during a chain, so it mustn't also jump
 	local canJump = not (stunned or body.blockSent or now < body.busyUntil + 0.1)
 	if canJump ~= body.canJump then

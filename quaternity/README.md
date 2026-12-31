@@ -145,7 +145,7 @@ making sure no wall is between you. It then applies damage, stun and knockback, 
 | Khalil | 4 hits | 5 hits, the longest air combo | Soul pulse that lifts everyone near him | Absorbs the hit and heals 10 |
 | Jeremiah | 3 wide claw swipes that hit groups | 2 hits | Can't be flinched, breaks guards | Force field bursts and throws everyone back |
 
-- Blocking stops hits from the front (Jeremiah's force field covers every side) but drains the white guard bar. An empty guard breaks.
+- Raising your guard turns you to the nearest fighter. Blocking stops hits from the front (Jeremiah's force field covers every side) but drains the white guard bar. An empty guard breaks.
 - Dashing dodges attacks for 0.22 s and drops your block.
 - Knockdowns give 1.1 s of protection, and 16 hits in a row always frees the victim, so no combo is endless.
 - To change an attack, edit `Styles/<Name>`. To change a rule for everyone, edit `CombatConfig`.
