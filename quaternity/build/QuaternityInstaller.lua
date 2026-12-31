@@ -4230,7 +4230,7 @@ local BAR_WIDTH = 440
 local MIN_SCALE = 0.78
 local COMBO_TIME = 1.5 -- seconds without a hit before the counter clears
 
-local function buildTouchButtons(gui)
+local function buildTouchButtons(gui, vitals)
 	-- Placed around Roblox's own jump button, which sits in the bottom right corner
 	local holder = Theme.make("Frame", {
 		Name = "TouchButtons",
@@ -4275,7 +4275,11 @@ local function buildTouchButtons(gui)
 	local attack = round("Light", "ATTACK", 204, 40, 88)
 
 	local function update()
-		holder.Visible = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		holder.Visible = touch
+		-- The buttons need the bottom of the screen, so the bars move to the top
+		vitals.AnchorPoint = Vector2.new(0.5, touch and 0 or 1)
+		vitals.Position = touch and UDim2.new(0.5, 0, 0, 10) or UDim2.new(0.5, 0, 1, -24)
 		-- Roblox's jump button is bigger, and further in, on tablets
 		local view = workspace.CurrentCamera.ViewportSize
 		local tablet = math.min(view.X, view.Y) > 500
@@ -4291,11 +4295,9 @@ function HUD.new()
 	local player = Players.LocalPlayer
 	local gui = Theme.screen("HUD", 5)
 
-	-- Bottom centre: name, health, dash
+	-- Bottom centre (top on touch screens): name, health, guard, dash, heavy
 	local vitals = Theme.fit(Theme.make("Frame", {
 		Name = "Vitals",
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -24),
 		Size = UDim2.fromOffset(BAR_WIDTH, 74),
 		BackgroundTransparency = 1,
 		Parent = gui,
@@ -4426,7 +4428,7 @@ function HUD.new()
 			Parent = gui,
 		}))
 	end
-	buildTouchButtons(gui)
+	buildTouchButtons(gui, vitals)
 
 	-- Respawn timer
 	local death = Theme.make("Frame", {
