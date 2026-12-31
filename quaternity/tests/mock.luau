@@ -78,7 +78,7 @@ local EVENTS = {
 	Players = { "PlayerAdded", "PlayerRemoving" },
 	Player = { "CharacterAdded", "CharacterRemoving" },
 	Humanoid = { "Died" },
-	RunService = { "Heartbeat", "RenderStepped" },
+	RunService = { "Heartbeat", "RenderStepped", "PreSimulation" },
 	UserInputService = { "InputBegan", "InputEnded", "JumpRequest", "WindowFocusReleased" },
 	GuiButton = { "Activated" },
 	GuiObject = { "InputBegan", "InputEnded" },
@@ -91,6 +91,8 @@ local EXTRA = {
 	Players = { LocalPlayer = true },
 	BasePart = { AssemblyLinearVelocity = true },
 	Humanoid = { MoveDirection = true, FloorMaterial = true },
+	JointInstance = { Transform = true },
+	Motor6D = { Transform = true },
 	Camera = { ViewportSize = true },
 	RemoteFunction = { OnServerInvoke = true },
 	GuiService = { SelectedObject = true },
@@ -153,6 +155,8 @@ function meta.__index(self, key)
 	elseif r.info.events[key] then
 		r.events[key] = r.events[key] or event()
 		return r.events[key]
+	elseif key == "Play" and r.class == "Sound" then
+		return function() end
 	elseif methods[key] then
 		return methods[key]
 	elseif r.values[key] ~= nil then
@@ -230,6 +234,75 @@ function methods.FindFirstChildOfClass(self, name)
 		end
 	end
 	return nil
+end
+function methods.IsKeyDown(_, code)
+	return Mock.keysDown[code.Name] == true
+end
+Mock.keysDown = {}
+function methods.IsGamepadButtonDown()
+	return false
+end
+function methods.GetNetworkPing()
+	return Mock.ping or 0
+end
+
+function methods.SetStateEnabled() end
+function methods.SetNetworkOwner() end
+function methods.TakeDamage(self, amount)
+	self.Health = math.max(0, self.Health - amount)
+	if self.Health <= 0 and not raw[self].dead then
+		raw[self].dead = true
+		self.Died:Fire()
+	end
+end
+function methods.MoveTo(self, position)
+	Mock.moveTo = { self, position }
+end
+function methods.PivotTo(self, cframe)
+	self.HumanoidRootPart.CFrame = cframe
+end
+-- Tags
+local tags = {}
+local function tag(name)
+	tags[name] = tags[name] or { list = {}, added = event(), removed = event() }
+	return tags[name]
+end
+function methods.AddTag(_, instance, name)
+	local t = tag(name)
+	if not table.find(t.list, instance) then
+		table.insert(t.list, instance)
+		t.added:Fire(instance)
+	end
+end
+function methods.RemoveTag(_, instance, name)
+	local t = tag(name)
+	local i = table.find(t.list, instance)
+	if i then
+		table.remove(t.list, i)
+		t.removed:Fire(instance)
+	end
+end
+function methods.GetTagged(_, name)
+	local out = {}
+	for _, instance in tag(name).list do
+		if not raw[instance].destroyed then
+			table.insert(out, instance)
+		end
+	end
+	return out
+end
+function methods.GetInstanceAddedSignal(_, name)
+	return tag(name).added
+end
+function methods.GetInstanceRemovedSignal(_, name)
+	return tag(name).removed
+end
+-- Tests decide where the walls are
+Mock.wall = function()
+	return nil
+end
+function methods.Raycast(_, from, direction)
+	return Mock.wall(from, direction)
 end
 function methods.WaitForChild(self, name, timeout)
 	local waited = 0
@@ -323,6 +396,35 @@ function methods.InvokeServer(self, ...)
 	return self.OnServerInvoke(Mock.localPlayer, ...)
 end
 
+local LIMBS = { "LowerTorso", "UpperTorso", "Head", "RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperArm",
+	"LeftLowerArm", "LeftHand", "RightUpperLeg", "RightLowerLeg", "RightFoot", "LeftUpperLeg", "LeftLowerLeg", "LeftFoot" }
+local function newBody(name, cframe)
+	local character = new("Model")
+	character.Name = name
+	local root = new("Part")
+	root.Name = "HumanoidRootPart"
+	root.CFrame = cframe
+	root.AssemblyLinearVelocity = roblox.Vector3.zero
+	root.Parent = character
+	for _, limb in LIMBS do
+		local part = new("MeshPart")
+		part.Name = limb
+		part.Parent = character
+		local joint = new("Motor6D")
+		joint.Transform = roblox.CFrame.new()
+		joint.Parent = part
+	end
+	local humanoid = new("Humanoid")
+	humanoid.Health, humanoid.MaxHealth = 100, 100
+	humanoid.MoveDirection = roblox.Vector3.zero
+	humanoid.FloorMaterial = roblox.Enum.Material.Slate
+	humanoid.Parent = character
+	return character
+end
+function methods.CreateHumanoidModelFromDescriptionAsync()
+	return newBody("Player", roblox.CFrame.new())
+end
+
 Mock.failLoads = 0
 function methods.LoadCharacterAsync(player)
 	task.wait(0.1)
@@ -333,17 +435,8 @@ function methods.LoadCharacterAsync(player)
 	if player.Character then
 		player.Character:Destroy()
 	end
-	local character = new("Model")
-	character.Name = player.Name
-	local root = new("Part")
-	root.Name = "HumanoidRootPart"
-	root.CFrame = (player.RespawnLocation and player.RespawnLocation.CFrame or roblox.CFrame.new()) * roblox.CFrame.new(0, 3, 0)
-	root.AssemblyLinearVelocity = roblox.Vector3.zero
-	root.Parent = character
-	local humanoid = new("Humanoid")
-	humanoid.MoveDirection = roblox.Vector3.zero
-	humanoid.FloorMaterial = roblox.Enum.Material.Slate
-	humanoid.Parent = character
+	local character = newBody(player.Name,
+		(player.RespawnLocation and player.RespawnLocation.CFrame or roblox.CFrame.new()) * roblox.CFrame.new(0, 3, 0))
 	character.Parent = Mock.workspace
 	player.Character = character
 	player.CharacterAdded:Fire(character)
@@ -456,6 +549,22 @@ function run(node, side)
 		OverlapParams = { new = function()
 			return {}
 		end },
+		RaycastParams = { new = function()
+			return {}
+		end },
+		Random = { new = function()
+			return {
+				NextNumber = function(_, a, b)
+					return (a or 0) + ((b or 1) - (a or 0)) * math.random()
+				end,
+				NextInteger = function(_, a, b)
+					return math.random(a, b)
+				end,
+				NextUnitVector = function()
+					return roblox.Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5 + 1e-4).Unit
+				end,
+			}
+		end },
 	}
 	for _, t in { "Vector3", "Vector2", "CFrame", "Color3", "UDim", "UDim2", "NumberRange", "NumberSequence",
 		"NumberSequenceKeypoint", "ColorSequence", "ColorSequenceKeypoint" } do
@@ -498,6 +607,7 @@ function Mock.step(seconds, onFrame)
 		if onFrame then
 			onFrame(dt)
 		end
+		service("RunService").PreSimulation:Fire(dt)
 		service("RunService").Heartbeat:Fire(dt)
 		service("RunService").RenderStepped:Fire(dt)
 		if Mock.renderStep then

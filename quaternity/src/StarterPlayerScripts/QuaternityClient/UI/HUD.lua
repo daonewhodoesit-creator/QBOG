@@ -1,5 +1,5 @@
 -- StarterPlayerScripts.QuaternityClient.UI.HUD (ModuleScript)
--- In-game display: health, dash charge, menu buttons, respawn timer, and
+-- In-game display: health, guard, dash and heavy charge, combo counter, menu buttons, respawn timer, and
 -- touch buttons on phones and tablets.
 
 local Players = game:GetService("Players")
@@ -9,6 +9,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Characters = require(ReplicatedStorage:WaitForChild("Quaternity"):WaitForChild("Characters"))
 local Theme = require(script.Parent.Theme)
+local CombatController = require(script.Parent.Parent.Controllers.CombatController)
 local InputController = require(script.Parent.Parent.Controllers.InputController)
 local MovementController = require(script.Parent.Parent.Controllers.MovementController)
 
@@ -16,6 +17,7 @@ local HUD = {}
 
 local BAR_WIDTH = 440
 local MIN_SCALE = 0.78
+local COMBO_TIME = 1.5 -- seconds without a hit before the counter clears
 
 local function buildTouchButtons(gui)
 	-- Placed around Roblox's own jump button, which sits in the bottom right corner
@@ -27,11 +29,12 @@ local function buildTouchButtons(gui)
 		BackgroundTransparency = 1,
 		Parent = gui,
 	})
-	local function round(name, label, x, y)
+	local function round(name, label, x, y, size)
+		size = size or 68
 		local button = Theme.make("TextButton", {
 			Name = name,
 			Position = UDim2.fromOffset(x, y),
-			Size = UDim2.fromOffset(68, 68),
+			Size = UDim2.fromOffset(size, size),
 			BackgroundColor3 = Theme.Ink,
 			BackgroundTransparency = 0.35,
 			Font = Theme.Bold,
@@ -39,7 +42,7 @@ local function buildTouchButtons(gui)
 			TextColor3 = Theme.Text,
 			Text = label,
 			Parent = holder,
-		}, { Theme.corner(34), Theme.make("UIStroke", {
+		}, { Theme.corner(size / 2), Theme.make("UIStroke", {
 			ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = Theme.Muted, Thickness = 1.5,
 		}) })
 		button.InputBegan:Connect(function(input)
@@ -52,9 +55,13 @@ local function buildTouchButtons(gui)
 				InputController.release(name)
 			end
 		end)
+		return button
 	end
 	round("Dash", "DASH", 110, 140)
-	round("Sprint", "SPRINT", 130, 58)
+	round("Sprint", "SPRINT", 126, 58)
+	round("Heavy", "HEAVY", 32, 140)
+	round("Block", "BLOCK", 48, 58)
+	local attack = round("Light", "ATTACK", 204, 40, 88)
 
 	local function update()
 		holder.Visible = UserInputService.PreferredInput == Enum.PreferredInput.Touch
@@ -62,6 +69,7 @@ local function buildTouchButtons(gui)
 		local view = workspace.CurrentCamera.ViewportSize
 		local tablet = math.min(view.X, view.Y) > 500
 		holder.Position = UDim2.new(1, tablet and -80 or 0, 1, 0)
+		attack.Position = UDim2.fromOffset(204, tablet and -80 or 40)
 	end
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(update)
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(update)
@@ -101,11 +109,11 @@ function HUD.new()
 		Text = "",
 		Parent = vitals,
 	})
-	local function bar(name, y, height)
+	local function bar(name, x, y, width, height)
 		local back = Theme.make("Frame", {
 			Name = name,
-			Position = UDim2.fromOffset(0, y),
-			Size = UDim2.fromOffset(BAR_WIDTH, height),
+			Position = UDim2.fromOffset(x, y),
+			Size = UDim2.fromOffset(width, height),
 			BackgroundColor3 = Theme.Ink,
 			BackgroundTransparency = 0.25,
 			Parent = vitals,
@@ -116,8 +124,59 @@ function HUD.new()
 			Parent = back,
 		}, { Theme.corner(4) })
 	end
-	local healthFill = bar("Health", 30, 22)
-	local dashFill = bar("Dash", 58, 7)
+	local HALF = BAR_WIDTH / 2 - 3
+	local healthFill = bar("Health", 0, 30, BAR_WIDTH, 22)
+	local guardFill = bar("Guard", 0, 56, BAR_WIDTH, 6)
+	guardFill.BackgroundColor3 = Theme.Text
+	local dashFill = bar("Dash", 0, 67, HALF, 7)
+	local heavyFill = bar("Heavy", HALF + 6, 67, HALF, 7)
+	local function charge(fill, amount)
+		fill.Size = UDim2.fromScale(amount, 1)
+		fill.BackgroundTransparency = amount >= 1 and 0 or 0.5
+	end
+
+	-- Right side: combo counter
+	local combo = Theme.fit(Theme.make("Frame", {
+		Name = "Combo",
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -40, 0.42, 0),
+		Size = UDim2.fromOffset(220, 90),
+		BackgroundTransparency = 1,
+		Visible = false,
+		Parent = gui,
+	}), MIN_SCALE)
+	local comboCount = Theme.text({
+		Name = "Count",
+		Size = UDim2.fromOffset(220, 54),
+		Font = Theme.Display,
+		TextSize = 48,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextStrokeTransparency = 0.4,
+		Text = "",
+		Parent = combo,
+	})
+	local comboDamage = Theme.text({
+		Name = "Damage",
+		Position = UDim2.fromOffset(0, 56),
+		Size = UDim2.fromOffset(220, 24),
+		Font = Theme.Bold,
+		TextSize = 18,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextStrokeTransparency = 0.5,
+		Text = "",
+		Parent = combo,
+	})
+	local hits, total, lastHit = 0, 0, 0
+	CombatController.HitLanded:Connect(function(damage)
+		if os.clock() - lastHit > COMBO_TIME then
+			hits, total = 0, 0
+		end
+		hits += 1
+		total += damage
+		lastHit = os.clock()
+		comboCount.Text = hits == 1 and "1 HIT" or ("%d HITS"):format(hits)
+		comboDamage.Text = ("%d damage"):format(math.floor(total + 0.5))
+	end)
 
 	-- Top right: menus
 	local menus = Theme.fit(Theme.make("Frame", {
@@ -147,12 +206,12 @@ function HUD.new()
 			Name = "Controls",
 			AnchorPoint = Vector2.new(0, 1),
 			Position = UDim2.new(0, 20, 1, -20),
-			Size = UDim2.fromOffset(260, 66),
+			Size = UDim2.fromOffset(330, 150),
 			TextSize = 14,
 			TextYAlignment = Enum.TextYAlignment.Bottom,
 			TextStrokeTransparency = 0.6,
 			LineHeight = 1.25,
-			Text = "Shift: sprint\nQ: dash (also in the air)\nSpace twice: double jump",
+			Text = "Click: attack (hold for the full combo)\nHold Space on the last hit: launch them up\nR: heavy attack\nF: block (just in time for a perfect block)\nQ: dash, also dodges\nShift: sprint   Space twice: double jump",
 			Parent = gui,
 		}))
 	end
@@ -186,6 +245,8 @@ function HUD.new()
 			nameLabel.TextColor3 = def.GlowColor
 			healthFill.BackgroundColor3 = def.AuraColor
 			dashFill.BackgroundColor3 = def.GlowColor
+			heavyFill.BackgroundColor3 = def.GlowColor
+			comboCount.TextColor3 = def.GlowColor
 		end
 	end
 	player:GetAttributeChangedSignal("CharacterId"):Connect(onCharacterChanged)
@@ -202,9 +263,10 @@ function HUD.new()
 		shownHealth += (math.clamp(health / maxHealth, 0, 1) - shownHealth) * math.min(1, dt * 12)
 		healthFill.Size = UDim2.fromScale(shownHealth, 1)
 		healthText.Text = ("%d / %d"):format(math.ceil(health), maxHealth)
-		local charge = MovementController.dashCharge()
-		dashFill.Size = UDim2.fromScale(charge, 1)
-		dashFill.BackgroundTransparency = charge >= 1 and 0 or 0.5
+		guardFill.Size = UDim2.fromScale(player.Character and player.Character:GetAttribute("Guard") or 1, 1)
+		charge(dashFill, MovementController.dashCharge())
+		charge(heavyFill, CombatController.heavyCharge())
+		combo.Visible = os.clock() - lastHit < COMBO_TIME
 
 		death.Visible = player:GetAttribute("SpawnState") == "Dead"
 		if death.Visible then

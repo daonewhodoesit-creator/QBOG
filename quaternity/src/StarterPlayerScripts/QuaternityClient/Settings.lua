@@ -11,9 +11,10 @@ local Settings = { Changed = Signal.new() } -- Changed(key, value)
 Settings.OPTIONS = {
 	{ key = "ToggleSprint", label = "Toggle sprint", hint = "Press once to sprint instead of holding",
 		default = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled },
-	{ key = "ScreenShake", label = "Screen shake", hint = "Camera shake on heavy landings", default = true },
+	{ key = "ScreenShake", label = "Screen shake", hint = "Camera shake on hits and heavy landings", default = true },
+	{ key = "Flashes", label = "Flashes", hint = "Turn off for softer lightning and no hit flashes", default = true },
 	{ key = "SpeedCamera", label = "Speed camera", hint = "Widen the view as you move faster", default = true },
-	{ key = "LowEffects", label = "Low effects", hint = "Fewer particles, for slower devices", default = false },
+	{ key = "LowEffects", label = "Low effects", hint = "Fewer effects, for slower devices", default = false },
 }
 
 local values = {}

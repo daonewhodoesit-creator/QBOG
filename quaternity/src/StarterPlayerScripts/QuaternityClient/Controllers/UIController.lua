@@ -30,6 +30,7 @@ local function show(menu)
 	screens.HUD.gui.Enabled = playing and menu == nil
 	screens.CharacterSelect.gui.Enabled = menu == "CharacterSelect"
 	screens.SettingsMenu.gui.Enabled = menu == "SettingsMenu"
+	InputController.setGameplay(playing and menu == nil)
 	if menu == "CharacterSelect" and justOpened then
 		screens.CharacterSelect.refresh()
 	end

@@ -180,6 +180,35 @@ return {
 }
 ]====])
 
+add("ReplicatedStorage/Quaternity", "CombatConfig", "ModuleScript", [====[
+-- ReplicatedStorage.Quaternity.CombatConfig (ModuleScript)
+-- Combat rules shared by every character. What each character does is in Styles.
+
+return {
+	BufferTime = 0.25, -- an attack pressed this early still comes out as soon as it can
+	ComboReset = 0.6, -- seconds after an attack ends before the chain starts over
+
+	PerfectBlockWindow = 0.25, -- blocking this soon before a hit is a perfect block
+	PerfectBlockRest = 0.6, -- gap needed between blocks, so tapping block doesn't work
+	PerfectBlockStun = 1.1, -- how long the attacker is left open
+	BlockChip = 0.1, -- share of damage that gets through a block
+	GuardRegenDelay = 1.5,
+	GuardRegen = 20, -- per second
+	GuardBreakStun = 1.6,
+	BlockSpeed = 0.35, -- share of normal movement speed
+
+	DodgeTime = 0.22, -- attacks pass through you this long after a dash starts
+	WakeUpProtection = 1.1, -- after being knocked away or slammed
+
+	SuspendTime = 0.55, -- how long an air hit holds both fighters up
+	LaunchSpeed = 50,
+	LaunchTime = 0.3,
+
+	MaxRewind = 0.25, -- how far back (seconds) hits look, to allow for network delay
+	EffectRange = 250,
+}
+]====])
+
 add("ReplicatedStorage/Quaternity", "GameConfig", "ModuleScript", [====[
 -- ReplicatedStorage.Quaternity.GameConfig (ModuleScript)
 -- Game-wide tuning. Per-character numbers live in Quaternity.Characters.
@@ -234,6 +263,10 @@ local DEFINITIONS = {
 	SelectCharacter = "RemoteFunction",
 	-- client -> server (kind: "Dash" | "AirJump" | "Land")
 	MoveAction = "RemoteEvent",
+	-- client -> server ("Light" | "Heavy", inAir, launch) or ("Block", on)
+	CombatAction = "RemoteEvent",
+	-- server -> client ("Swing" | "Hit" | "Push" | "Blink", ...), see CombatController
+	CombatEvent = "RemoteEvent",
 	-- server -> client (kind, player). Cosmetic only, so it may be dropped under load.
 	MoveEffect = "UnreliableRemoteEvent",
 }
@@ -260,6 +293,140 @@ end
 return Network
 ]====])
 
+add("ReplicatedStorage/Quaternity", "Poses", "ModuleScript", [====[
+-- ReplicatedStorage.Quaternity.Poses (ModuleScript)
+-- Hand-made R15 poses. The client blends between them (AnimationController), so
+-- nothing has to be uploaded to Roblox and they work in the published game.
+--
+-- Joint = { pitch, yaw, roll, offsetX, offsetY, offsetZ } in degrees and studs.
+--   Arms : +pitch raises forward; right arm +roll swings out to the side.
+--   Elbow: +pitch bends.  Knee: -pitch bends.  Legs: +pitch lifts forward.
+--   Torso: -pitch leans forward, +yaw turns left.  LT offsetY lowers the hips.
+-- A turned torso needs the punching arm's roll to match, or the hit points sideways.
+
+local Poses = {}
+
+local MIRROR = { RUA = "LUA", RLA = "LLA", RH = "LH", RUL = "LUL", RLL = "LLL", RF = "LF" }
+for right, left in pairs(table.clone(MIRROR)) do
+	MIRROR[left] = right
+end
+
+-- The same pose performed with the other side of the body
+local function mirror(pose)
+	local out = {}
+	for joint, v in pairs(pose) do
+		out[MIRROR[joint] or joint] = { v[1], -v[2], -v[3], -(v[4] or 0), v[5] or 0, v[6] or 0 }
+	end
+	return out
+end
+
+local function with(base, changes)
+	local out = table.clone(base)
+	for joint, v in pairs(changes) do
+		out[joint] = v
+	end
+	return out
+end
+
+local LUNGE = { LUL = { 50, 0, 0 }, LLL = { -45, 0, 0 }, LF = { -5, 0, 0 }, RUL = { -28, 0, 4 }, RLL = { -22, 0, 0 }, RF = { 25, 0, 0 } }
+local CROUCH = { RUL = { 45, 0, 6 }, RLL = { -75, 0, 0 }, RF = { 28, 0, 0 }, LUL = { 40, 0, -6 }, LLL = { -70, 0, 0 }, LF = { 28, 0, 0 } }
+local HANG = { RUL = { 50, 0, 6 }, RLL = { -80, 0, 0 }, RF = { 20, 0, 0 }, LUL = { 10, 0, -6 }, LLL = { -30, 0, 0 }, LF = { 30, 0, 0 } }
+
+-- Fists ---------------------------------------------------------------
+Poses.PunchWindR = { LT = { 0, -10, 0 }, UT = { -4, -32, 0 }, H = { 0, 30, 0 }, RUA = { -30, 0, 22 }, RLA = { 115, 0, 0 }, LUA = { 62, 0, -10 }, LLA = { 92, 0, 0 } }
+Poses.PunchR = with(LUNGE, { LT = { -6, 14, 0, 0, -0.3, 0 }, UT = { -14, 28, 0 }, H = { 0, -26, 0 }, RUA = { 102, 0, 26 }, RLA = { 3, 0, 0 }, LUA = { -20, 0, -20 }, LLA = { 90, 0, 0 } })
+Poses.PunchWindL, Poses.PunchL = mirror(Poses.PunchWindR), mirror(Poses.PunchR)
+Poses.HookWindR = { UT = { -4, -45, 0 }, H = { 0, 35, 0 }, RUA = { 40, 0, 75 }, RLA = { 80, 0, 0 }, LUA = { 60, 0, -10 }, LLA = { 90, 0, 0 } }
+Poses.HookR = with(LUNGE, { LT = { -4, 20, 0, 0, -0.3, 0 }, UT = { -12, 42, 0 }, H = { 0, -30, 0 }, RUA = { 92, 0, -20 }, RLA = { 60, 0, 0 }, LUA = { -20, 0, -25 }, LLA = { 80, 0, 0 } })
+Poses.UppercutWind = with(CROUCH, { LT = { 0, -15, 0, 0, -0.9, 0 }, UT = { -26, -32, 0 }, H = { 18, 25, 0 }, RUA = { -25, 0, 18 }, RLA = { 85, 0, 0 }, LUA = { 50, 0, -12 }, LLA = { 90, 0, 0 } })
+Poses.Uppercut = { LT = { 6, 20, 0, 0, 0.2, 0 }, UT = { 14, 28, 0 }, H = { 18, -20, 0 }, RUA = { 168, 0, 6 }, RLA = { 28, 0, 0 }, LUA = { -30, 0, -22 }, LLA = { 60, 0, 0 }, RUL = { 5, 0, 3 }, RLL = { -5, 0, 0 }, RF = { -25, 0, 0 }, LUL = { 45, 0, -3 }, LLL = { -75, 0, 0 }, LF = { -10, 0, 0 } }
+
+-- Kicks ---------------------------------------------------------------
+Poses.KickWindR = { LT = { 0, -25, 0 }, UT = { 0, -20, 0 }, H = { 0, 35, 0 }, RUA = { 30, 0, 45 }, RLA = { 50, 0, 0 }, LUA = { 55, 0, -20 }, LLA = { 80, 0, 0 }, RUL = { 55, 0, 25 }, RLL = { -110, 0, 0 }, LUL = { 5, 0, 0 }, LLL = { -15, 0, 0 } }
+Poses.KickR = { LT = { 14, 55, 0 }, UT = { 8, -25, 0 }, H = { -5, -30, 0 }, RUA = { -35, 0, 40 }, RLA = { 25, 0, 0 }, LUA = { 45, 0, -45 }, LLA = { 60, 0, 0 }, RUL = { 92, 0, 32 }, RLL = { -4, 0, 0 }, RF = { -30, 0, 0 }, LUL = { -8, 0, 0 }, LLL = { -12, 0, 0 } }
+Poses.KneeR = { LT = { -6, 0, 0, 0, 0.3, 0 }, UT = { -22, 0, 0 }, RUL = { 105, 0, 0 }, RLL = { -118, 0, 0 }, RF = { 20, 0, 0 }, LUL = { -12, 0, 0 }, LLL = { -10, 0, 0 }, LUA = { 60, 0, -20 }, LLA = { 60, 0, 0 }, RUA = { 60, 0, 20 }, RLA = { 60, 0, 0 } }
+Poses.AxeWind = { LT = { 12, 0, 0 }, UT = { 12, 0, 0 }, RUA = { 20, 0, 60 }, LUA = { 20, 0, -60 }, RUL = { 165, 0, 0 }, RLL = { -10, 0, 0 }, LUL = { -5, 0, 0 }, LLL = { -25, 0, 0 } }
+Poses.Axe = { LT = { -22, 0, 0 }, UT = { -28, 0, 0 }, H = { 15, 0, 0 }, RUA = { -30, 0, 45 }, LUA = { -30, 0, -45 }, RUL = { 35, 0, 0 }, RLL = { 0, 0, 0 }, RF = { -35, 0, 0 }, LUL = { 30, 0, 0 }, LLL = { -80, 0, 0 } }
+
+-- Kapri: small, exact gestures ----------------------------------------
+Poses.FlickWindR = { UT = { 0, -14, 0 }, H = { 0, 14, 0 }, RUA = { 55, 0, -22 }, RLA = { 105, 0, 0 }, RH = { -20, 0, 0 } }
+Poses.FlickR = { UT = { -4, 18, 0 }, H = { -4, -16, 0 }, RUA = { 98, 0, 18 }, RLA = { 4, 0, 0 }, RH = { 55, 0, 0 } }
+Poses.FlickWindL, Poses.FlickL = mirror(Poses.FlickWindR), mirror(Poses.FlickR)
+Poses.SweepWind = { UT = { 0, 25, 0 }, H = { 0, -20, 0 }, RUA = { 88, 0, -45 }, RLA = { 45, 0, 0 }, RH = { 0, 0, 0 } }
+Poses.Sweep = { UT = { 2, -28, 0 }, H = { -4, 24, 0 }, RUA = { 92, 0, 62 }, RLA = { 4, 0, 0 }, RH = { 30, 0, 0 } }
+Poses.LiftWind = { UT = { -8, 0, 0 }, H = { -8, 0, 0 }, RUA = { 35, 0, 8 }, RLA = { 25, 0, 0 }, RH = { -40, 0, 0 } }
+Poses.Lift = { UT = { 8, 10, 0 }, H = { 14, -8, 0 }, RUA = { 158, 0, 10 }, RLA = { 14, 0, 0 }, RH = { -30, 0, 0 } }
+Poses.PressDown = { UT = { -16, 6, 0 }, H = { -22, 0, 0 }, RUA = { 48, 0, 8 }, RLA = { 4, 0, 0 }, RH = { 60, 0, 0 } }
+Poses.PalmsWind = { LT = { 0, 0, 0, 0, -0.2, 0 }, UT = { 8, 0, 0 }, RUA = { 50, 0, -12 }, RLA = { 120, 0, 0 }, RH = { 20, 0, 0 }, LUA = { 50, 0, 12 }, LLA = { 120, 0, 0 }, LH = { 20, 0, 0 } }
+Poses.Palms = with(LUNGE, { LT = { -6, 0, 0, 0, -0.35, 0 }, UT = { -20, 0, 0 }, H = { 8, 0, 0 }, RUA = { 106, 0, -6 }, RLA = { 0, 0, 0 }, RH = { 55, 0, 0 }, LUA = { 106, 0, 6 }, LLA = { 0, 0, 0 }, LH = { 55, 0, 0 } })
+
+-- Khalil: open, floating, both arms -----------------------------------
+Poses.PulseWind = with(HANG, { LT = { 0, 0, 0, 0, 0.3, 0 }, UT = { -22, 0, 0 }, H = { -22, 0, 0 }, RUA = { 72, 0, -45 }, RLA = { 95, 0, 0 }, LUA = { 72, 0, 45 }, LLA = { 95, 0, 0 } })
+Poses.Pulse = with(HANG, { LT = { 6, 0, 0, 0, 0.7, 0 }, UT = { 20, 0, 0 }, H = { 22, 0, 0 }, RUA = { 45, 0, 95 }, RLA = { 6, 0, 0 }, RH = { -30, 0, 0 }, LUA = { 45, 0, -95 }, LLA = { 6, 0, 0 }, LH = { -30, 0, 0 } })
+
+-- Jeremiah: claws, whole body ------------------------------------------
+Poses.ClawWindR = with(CROUCH, { LT = { 0, -18, 0, 0, -0.3, 0 }, UT = { 6, -42, 0 }, H = { 0, 38, 0 }, RUA = { 150, 0, 48 }, RLA = { 55, 0, 0 }, RH = { -35, 0, 0 }, LUA = { 35, 0, -40 }, LLA = { 50, 0, 0 } })
+Poses.ClawR = with(LUNGE, { LT = { -12, 26, 0, 0, -0.6, 0 }, UT = { -26, 40, 0 }, H = { 12, -34, 0 }, RUA = { 58, 0, -42 }, RLA = { 14, 0, 0 }, RH = { 25, 0, 0 }, LUA = { -45, 0, -40 }, LLA = { 40, 0, 0 } })
+Poses.ClawWindL, Poses.ClawL = mirror(Poses.ClawWindR), mirror(Poses.ClawR)
+Poses.SmashWind = { LT = { 10, 0, 0, 0, 0.2, 0 }, UT = { 22, 0, 0 }, H = { 5, 0, 0 }, RUA = { 178, 0, -8 }, RLA = { 45, 0, 0 }, LUA = { 178, 0, 8 }, LLA = { 45, 0, 0 }, RUL = { -15, 0, 5 }, RLL = { -30, 0, 0 }, LUL = { 30, 0, -5 }, LLL = { -50, 0, 0 } }
+Poses.Smash = with(CROUCH, { LT = { -16, 0, 0, 0, -1, 0 }, UT = { -42, 0, 0 }, H = { 26, 0, 0 }, RUA = { 60, 0, -10 }, RLA = { 8, 0, 0 }, LUA = { 60, 0, 10 }, LLA = { 8, 0, 0 } })
+
+-- Guards ---------------------------------------------------------------
+Poses.KapriGuard = { UT = { 0, 14, 0 }, H = { -4, -12, 0 }, RUA = { 96, 0, 10 }, RLA = { 6, 0, 0 }, RH = { 62, 0, 0 } }
+Poses.AmaniGuard = { LT = { 0, 20, 0, 0, -0.25, 0 }, UT = { -10, 12, 0 }, H = { 4, -28, 0 }, RUA = { 78, 0, -10 }, RLA = { 118, 0, 0 }, LUA = { 88, 0, 4 }, LLA = { 105, 0, 0 } }
+Poses.KhalilGuard = { UT = { 4, 0, 0 }, H = { -6, 0, 0 }, RUA = { 82, 0, -26 }, RLA = { 48, 0, 0 }, RH = { 45, 0, 0 }, LUA = { 82, 0, 26 }, LLA = { 48, 0, 0 }, LH = { 45, 0, 0 } }
+Poses.JeremiahGuard = { LT = { 0, 0, 0, 0, -0.3, 0 }, UT = { -10, 0, 0 }, H = { 4, 0, 0 }, RUA = { 28, 0, 58 }, RLA = { 62, 0, 0 }, RH = { -20, 0, 0 }, LUA = { 28, 0, -58 }, LLA = { 62, 0, 0 }, LH = { -20, 0, 0 } }
+
+-- Being hit ------------------------------------------------------------
+Poses.HurtR = { LT = { 6, 0, 0 }, UT = { 16, 30, 0 }, H = { 14, 28, 0 }, RUA = { 25, 0, 32 }, RLA = { 45, 0, 0 }, LUA = { -20, 0, -34 }, LLA = { 30, 0, 0 } }
+Poses.HurtL = mirror(Poses.HurtR)
+Poses.Launched = { LT = { 58, 0, 0 }, UT = { 16, 0, 0 }, H = { 20, 0, 0 }, RUA = { 120, 0, 42 }, RLA = { 25, 0, 0 }, LUA = { 105, 0, -48 }, LLA = { 30, 0, 0 }, RUL = { 34, 0, 8 }, RLL = { -45, 0, 0 }, LUL = { 14, 0, -8 }, LLL = { -28, 0, 0 } }
+Poses.Broken = with(CROUCH, { LT = { 0, 0, 0, 0, -0.5, 0 }, UT = { -34, 0, 6 }, H = { -26, 0, 0 }, RUA = { 12, 0, 22 }, RLA = { 12, 0, 0 }, LUA = { 8, 0, -22 }, LLA = { 12, 0, 0 } })
+
+return Poses
+]====])
+
+add("ReplicatedStorage/Quaternity", "Push", "ModuleScript", [====[
+-- ReplicatedStorage.Quaternity.Push (ModuleScript)
+-- Moves a body at an exact velocity for a moment. Used for dashes, lunges,
+-- knockback and holding fighters in the air. Run it on whoever owns the body's
+-- physics: the player's own client, or the server for dummies.
+
+local Push = {}
+
+local FORCE = 1e6 -- far more than a character weighs, so the speed is exact
+
+-- controlHeight = false leaves gravity alone, so the body follows slopes.
+function Push.apply(root, name, velocity, duration, controlHeight)
+	local old = root:FindFirstChild("Push")
+	if old then
+		old:Destroy()
+	end
+	local attachment = root:FindFirstChild("PushAttachment")
+	if not attachment then
+		attachment = Instance.new("Attachment")
+		attachment.Name = "PushAttachment"
+		attachment.Parent = root
+	end
+	local push = Instance.new("LinearVelocity")
+	push.Name = "Push"
+	push:SetAttribute("Kind", name)
+	push.Attachment0 = attachment
+	push.RelativeTo = Enum.ActuatorRelativeTo.World
+	push.VectorVelocity = velocity
+	push.ForceLimitsEnabled = true
+	push.ForceLimitMode = Enum.ForceLimitMode.PerAxis
+	push.MaxAxesForce = Vector3.new(FORCE, controlHeight and FORCE or 0, FORCE)
+	push.Parent = root
+	task.delay(duration, function()
+		push:Destroy()
+	end)
+	return push
+end
+
+return Push
+]====])
+
 add("ReplicatedStorage/Quaternity", "Signal", "ModuleScript", [====[
 -- ReplicatedStorage.Quaternity.Signal (ModuleScript)
 -- Minimal event for talking between modules on the same side.
@@ -284,6 +451,199 @@ end
 return Signal
 ]====])
 
+add("ReplicatedStorage/Quaternity", "Styles", "ModuleScript", [====[
+-- ReplicatedStorage.Quaternity.Styles (ModuleScript)
+-- Fighting styles, one child ModuleScript per character. The server reads the
+-- numbers, the client reads the poses, and both use the same timing.
+--
+-- Style = { Guard, Block = { Pose, AllAround }, PerfectBlock, Light = {moves}, Launcher, Air = {moves}, Heavy }
+-- Move fields (all optional except Damage, Hits, Length and Swings):
+--   Damage      per hit            Hits      seconds after pressing when each hit lands
+--   Length      seconds before the next action
+--   Range/Width box in front of the attacker, in studs.  Radius: a sphere around them instead
+--   Stun        how long a hit leaves the victim helpless
+--   Push, Lift  knockback away and up, in studs/s
+--   Step        { speed, time } lunge     Swings  one { windup pose, strike pose } per hit
+--   Heavy       breaks through armour, hits harder on screen
+--   GuardDamage multiplier against a block      GuardBreak  goes straight through one
+--   Armor       light hits don't interrupt this move
+--   Launch      throws the victim up and carries the attacker after them
+--   Suspend     holds both in the air    Slam  drives the victim into the ground
+--   KnockDown   the victim gets wake-up protection   Blink  attacker reappears behind the victim
+--   Cooldown    seconds (heavies)        Burst  effect drawn when it lands: "ring", "sphere" or "ground"
+
+local Poses = require(script.Parent.Poses)
+
+local Styles = {}
+local byId, moves = {}, {}
+
+local DEFAULTS = { Range = 7, Width = 6, Stun = 0.5, Push = 8, Lift = 0, GuardDamage = 1 }
+local PERFECT_BLOCKS = { Freeze = true, Slip = true, Absorb = true, Repel = true }
+
+local function addMove(styleId, key, move)
+	move.Id = styleId .. "/" .. key
+	for field, value in pairs(DEFAULTS) do
+		if move[field] == nil then
+			move[field] = value
+		end
+	end
+	assert(#move.Swings == #move.Hits, move.Id .. " needs one swing per hit")
+	assert(move.Hits[#move.Hits] < move.Length, move.Id .. " ends before its last hit")
+	for _, swing in ipairs(move.Swings) do
+		assert(Poses[swing[1]] and Poses[swing[2]], move.Id .. " uses an unknown pose")
+	end
+	moves[move.Id] = move
+end
+
+for _, module in ipairs(script:GetChildren()) do
+	local style = require(module)
+	style.Id = module.Name
+	assert(Poses[style.Block.Pose], style.Id .. " has no block pose")
+	assert(PERFECT_BLOCKS[style.PerfectBlock], style.Id .. " has no perfect block")
+	for i, move in ipairs(style.Light) do
+		addMove(style.Id, "Light" .. i, move)
+	end
+	for i, move in ipairs(style.Air) do
+		addMove(style.Id, "Air" .. i, move)
+	end
+	addMove(style.Id, "Launcher", style.Launcher)
+	addMove(style.Id, "Heavy", style.Heavy)
+	byId[style.Id] = style
+end
+
+function Styles.get(id)
+	return byId[id]
+end
+
+function Styles.move(moveId)
+	return moves[moveId]
+end
+
+-- Which light attack comes next. index is the last one used (0 = none).
+-- Returns move, new index. Server and client both call this, so they agree.
+function Styles.nextLight(style, index, inAir, launch)
+	local chain = inAir and style.Air or style.Light
+	index = index < #chain and index + 1 or 1
+	if not inAir and launch and index == #chain then
+		return style.Launcher, index
+	end
+	return chain[index], index
+end
+
+return Styles
+]====])
+
+add("ReplicatedStorage/Quaternity/Styles", "Amani", "ModuleScript", [====[
+-- ReplicatedStorage.Quaternity.Styles.Amani (ModuleScript)
+-- Six very fast, light hits that chase the victim. Weak guard.
+-- Perfect block: he slips behind the attacker.
+return {
+	Guard = 40,
+	Block = { Pose = "AmaniGuard" },
+	PerfectBlock = "Slip",
+	Light = {
+		{ Damage = 2.5, Hits = { 0.07 }, Length = 0.2, Stun = 0.42, Push = 10, Step = { 60, 0.12 }, Swings = { { "PunchWindR", "PunchR" } } },
+		{ Damage = 2.5, Hits = { 0.07 }, Length = 0.2, Stun = 0.42, Push = 10, Step = { 60, 0.12 }, Swings = { { "PunchWindL", "PunchL" } } },
+		{ Damage = 2.5, Hits = { 0.07 }, Length = 0.2, Stun = 0.42, Push = 10, Step = { 60, 0.12 }, Swings = { { "PunchWindR", "PunchR" } } },
+		{ Damage = 2.5, Hits = { 0.07 }, Length = 0.2, Stun = 0.42, Push = 10, Step = { 60, 0.12 }, Swings = { { "PunchWindL", "PunchL" } } },
+		{ Damage = 3, Hits = { 0.08 }, Length = 0.24, Stun = 0.5, Push = 10, Step = { 60, 0.12 }, Swings = { { "HookWindR", "HookR" } } },
+		{ Damage = 6, Hits = { 0.14 }, Length = 0.55, Range = 8, Stun = 0.7, Push = 65, Lift = 16, KnockDown = true, Heavy = true, Step = { 60, 0.14 },
+			Swings = { { "KickWindR", "KickR" } } },
+	},
+	Launcher = { Damage = 5, Hits = { 0.12 }, Length = 0.38, Stun = 1.1, Launch = true, Step = { 60, 0.1 }, Swings = { { "UppercutWind", "Uppercut" } } },
+	Air = {
+		{ Damage = 2, Hits = { 0.07 }, Length = 0.19, Stun = 0.6, Suspend = true, Step = { 50, 0.1 }, Swings = { { "PunchWindR", "PunchR" } } },
+		{ Damage = 2, Hits = { 0.07 }, Length = 0.19, Stun = 0.6, Suspend = true, Step = { 50, 0.1 }, Swings = { { "PunchWindL", "PunchL" } } },
+		{ Damage = 2, Hits = { 0.07 }, Length = 0.19, Stun = 0.6, Suspend = true, Step = { 50, 0.1 }, Swings = { { "HookWindR", "HookR" } } },
+		{ Damage = 6, Hits = { 0.16 }, Length = 0.5, Stun = 0.9, Slam = true, KnockDown = true, Heavy = true, Step = { 50, 0.1 }, Swings = { { "AxeWind", "Axe" } } },
+	},
+	-- Rush: crosses 28 studs and hits three times on the way
+	Heavy = { Damage = 4, Hits = { 0.16, 0.24, 0.34 }, Length = 0.6, Range = 9, Width = 8, Stun = 0.6, Push = 45, Lift = 6, Heavy = true, GuardDamage = 1.5,
+		Cooldown = 3, Step = { 100, 0.28 }, Passes = true, Burst = "ring",
+		Swings = { { "PunchWindR", "PunchR" }, { "PunchWindL", "PunchL" }, { "HookWindR", "HookR" } } },
+}
+]====])
+
+add("ReplicatedStorage/Quaternity/Styles", "Jeremiah", "ModuleScript", [====[
+-- ReplicatedStorage.Quaternity.Styles.Jeremiah (ModuleScript)
+-- Three slow, wide claw swipes that hit everyone in front of him. His heavy
+-- can't be flinched and breaks guards. He blocks with a force field that covers
+-- every side. Perfect block: the field bursts and throws everyone back.
+return {
+	Guard = 90,
+	Block = { Pose = "JeremiahGuard", AllAround = true },
+	PerfectBlock = "Repel",
+	Light = {
+		{ Damage = 6, Hits = { 0.18 }, Length = 0.46, Range = 8, Width = 11, Stun = 0.7, Push = 14, Step = { 38, 0.14 }, Swings = { { "ClawWindR", "ClawR" } } },
+		{ Damage = 6, Hits = { 0.18 }, Length = 0.46, Range = 8, Width = 11, Stun = 0.7, Push = 14, Step = { 38, 0.14 }, Swings = { { "ClawWindL", "ClawL" } } },
+		{ Damage = 11, Hits = { 0.26 }, Length = 0.8, Range = 9, Width = 11, Stun = 0.9, Push = 60, Lift = 24, KnockDown = true, Heavy = true, GuardDamage = 1.5,
+			Step = { 38, 0.2 }, Burst = "ground", Swings = { { "SmashWind", "Smash" } } },
+	},
+	Launcher = { Damage = 8, Hits = { 0.22 }, Length = 0.5, Range = 8, Width = 9, Stun = 1.1, Launch = true, Heavy = true, Step = { 38, 0.14 },
+		Swings = { { "UppercutWind", "Uppercut" } } },
+	Air = {
+		{ Damage = 5, Hits = { 0.16 }, Length = 0.4, Range = 8, Width = 9, Stun = 0.8, Suspend = true, Step = { 40, 0.12 }, Swings = { { "ClawWindR", "ClawR" } } },
+		{ Damage = 11, Hits = { 0.24 }, Length = 0.7, Range = 8, Width = 9, Stun = 1.1, Slam = true, KnockDown = true, Heavy = true, Swings = { { "SmashWind", "Smash" } } },
+	},
+	Heavy = { Damage = 17, Hits = { 0.5 }, Length = 0.95, Range = 11, Width = 12, Stun = 1, Push = 70, Lift = 34, KnockDown = true, Heavy = true, Armor = true,
+		GuardBreak = true, Cooldown = 5, Step = { 34, 0.4 }, Burst = "ground", Swings = { { "SmashWind", "Smash" } } },
+}
+]====])
+
+add("ReplicatedStorage/Quaternity/Styles", "Kapri", "ModuleScript", [====[
+-- ReplicatedStorage.Quaternity.Styles.Kapri (ModuleScript)
+-- Fights from a distance without stepping forward. His last hit teleports him
+-- behind the victim. Perfect block: freezes the attacker in midair.
+return {
+	Guard = 55,
+	Block = { Pose = "KapriGuard" },
+	PerfectBlock = "Freeze",
+	Light = {
+		{ Damage = 4, Hits = { 0.13 }, Length = 0.36, Range = 12, Stun = 0.6, Push = 4, Swings = { { "FlickWindR", "FlickR" } } },
+		{ Damage = 4, Hits = { 0.13 }, Length = 0.36, Range = 12, Stun = 0.6, Push = 4, Swings = { { "FlickWindL", "FlickL" } } },
+		{ Damage = 4, Hits = { 0.15 }, Length = 0.4, Range = 12, Width = 10, Stun = 0.7, Push = 4, Swings = { { "SweepWind", "Sweep" } } },
+		{ Damage = 7, Hits = { 0.18 }, Length = 0.7, Range = 13, Stun = 0.9, Push = 0, Blink = true, Swings = { { "LiftWind", "PressDown" } } },
+	},
+	Launcher = { Damage = 6, Hits = { 0.18 }, Length = 0.45, Range = 13, Stun = 1.1, Launch = true, Swings = { { "LiftWind", "Lift" } } },
+	Air = {
+		{ Damage = 3, Hits = { 0.12 }, Length = 0.32, Range = 12, Stun = 0.7, Suspend = true, Swings = { { "FlickWindR", "FlickR" } } },
+		{ Damage = 3, Hits = { 0.12 }, Length = 0.32, Range = 12, Stun = 0.7, Suspend = true, Swings = { { "FlickWindL", "FlickL" } } },
+		{ Damage = 8, Hits = { 0.2 }, Length = 0.6, Range = 13, Stun = 1, Slam = true, KnockDown = true, Heavy = true, Swings = { { "Lift", "PressDown" } } },
+	},
+	-- Force palm: the longest reach and the biggest knockback of any heavy
+	Heavy = { Damage = 12, Hits = { 0.32 }, Length = 0.8, Range = 20, Width = 9, Stun = 0.9, Push = 95, Lift = 22, KnockDown = true, Heavy = true,
+		GuardDamage = 2, Cooldown = 3.5, Burst = "ring", Swings = { { "PalmsWind", "Palms" } } },
+}
+]====])
+
+add("ReplicatedStorage/Quaternity/Styles", "Khalil", "ModuleScript", [====[
+-- ReplicatedStorage.Quaternity.Styles.Khalil (ModuleScript)
+-- Lives in the air: the longest air combo, and a heavy that sends everyone
+-- around him up with it. Perfect block: absorbs the hit and heals.
+return {
+	Guard = 60,
+	Block = { Pose = "KhalilGuard" },
+	PerfectBlock = "Absorb",
+	Light = {
+		{ Damage = 4, Hits = { 0.12 }, Length = 0.33, Range = 8, Stun = 0.55, Step = { 30, 0.12 }, Swings = { { "SweepWind", "Sweep" } } },
+		{ Damage = 4, Hits = { 0.12 }, Length = 0.33, Range = 8, Stun = 0.55, Step = { 30, 0.12 }, Swings = { { "FlickWindL", "FlickL" } } },
+		{ Damage = 5, Hits = { 0.14 }, Length = 0.38, Range = 8, Stun = 0.65, Step = { 35, 0.12 }, Swings = { { "LiftWind", "KneeR" } } },
+		{ Damage = 6, Hits = { 0.18 }, Length = 0.62, Range = 9, Stun = 0.8, Push = 55, Lift = 28, KnockDown = true, Heavy = true, Swings = { { "PalmsWind", "Palms" } } },
+	},
+	Launcher = { Damage = 5, Hits = { 0.16 }, Length = 0.42, Range = 8, Stun = 1.2, Launch = true, Step = { 30, 0.1 }, Swings = { { "LiftWind", "Lift" } } },
+	Air = {
+		{ Damage = 3, Hits = { 0.11 }, Length = 0.29, Range = 9, Stun = 0.7, Suspend = true, Step = { 35, 0.1 }, Swings = { { "FlickWindR", "FlickR" } } },
+		{ Damage = 3, Hits = { 0.11 }, Length = 0.29, Range = 9, Stun = 0.7, Suspend = true, Step = { 35, 0.1 }, Swings = { { "FlickWindL", "FlickL" } } },
+		{ Damage = 3, Hits = { 0.12 }, Length = 0.3, Range = 9, Stun = 0.7, Suspend = true, Step = { 35, 0.1 }, Swings = { { "KickWindR", "KickR" } } },
+		{ Damage = 3, Hits = { 0.12 }, Length = 0.3, Range = 9, Stun = 0.7, Suspend = true, Step = { 35, 0.1 }, Swings = { { "LiftWind", "KneeR" } } },
+		{ Damage = 8, Hits = { 0.2 }, Length = 0.6, Range = 10, Stun = 1, Slam = true, KnockDown = true, Heavy = true, Swings = { { "PulseWind", "PressDown" } } },
+	},
+	-- Soul pulse: a sphere that lifts everyone near him, ready for an air combo
+	Heavy = { Damage = 9, Hits = { 0.36 }, Length = 0.62, Radius = 12, Stun = 1.2, Launch = true, Heavy = true, GuardDamage = 2, Cooldown = 4.5,
+		Burst = "sphere", Swings = { { "PulseWind", "Pulse" } } },
+}
+]====])
+
 add("ServerScriptService", "QuaternityServer", "Script", [====[
 -- ServerScriptService.QuaternityServer (Script)
 -- Starts every server service. Order matters: init() runs top to bottom, then
@@ -298,7 +658,7 @@ Players.CharacterAutoLoads = false
 local Quaternity = ReplicatedStorage:WaitForChild("Quaternity")
 require(Quaternity.Network).createRemotes()
 
-local START_ORDER = { "WorldService", "SessionService", "MovementService", "SpawnService", "CharacterService" }
+local START_ORDER = { "WorldService", "SessionService", "MovementService", "CombatService", "SpawnService", "CharacterService", "DummyService" }
 
 local services = {}
 for _, name in ipairs(START_ORDER) do
@@ -315,6 +675,83 @@ for _, service in ipairs(services) do
 	end
 end
 print("[Quaternity] server ready")
+]====])
+
+add("ServerScriptService/QuaternityServer", "Hitbox", "ModuleScript", [====[
+-- ServerScriptService.QuaternityServer.Hitbox (ModuleScript)
+-- Decides who an attack reaches, using only positions the server knows.
+-- A short position history lets hits check where a victim was on the
+-- attacker's screen, so fast targets can still be hit on slower connections.
+
+local Hitbox = {}
+
+local HISTORY_SECONDS = 0.5
+local BODY_RADIUS = 1.5
+local HEIGHT = 7
+
+-- Call every frame for every fighter.
+function Hitbox.record(fighter, now)
+	local history = fighter.history
+	table.insert(history, { time = now, position = fighter.root.Position })
+	while history[1].time < now - HISTORY_SECONDS do
+		table.remove(history, 1)
+	end
+end
+
+function Hitbox.positionAt(fighter, time)
+	local history = fighter.history
+	for i = #history, 1, -1 do
+		local sample = history[i]
+		if sample.time <= time then
+			local later = history[i + 1]
+			if not later then
+				return fighter.root.Position
+			end
+			return sample.position:Lerp(later.position, (time - sample.time) / (later.time - sample.time))
+		end
+	end
+	return history[1] and history[1].position or fighter.root.Position
+end
+
+local function reaches(move, origin, position)
+	if move.Radius then
+		return (position - origin.Position).Magnitude <= move.Radius + BODY_RADIUS
+	end
+	local offset = origin:PointToObjectSpace(position) -- -Z is forward
+	return math.abs(offset.X) <= move.Width / 2 + BODY_RADIUS
+		and math.abs(offset.Y) <= HEIGHT
+		and -offset.Z <= move.Range + BODY_RADIUS
+		and -offset.Z >= -BODY_RADIUS
+end
+
+local function wallBetween(from, to, models)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = models
+	params.RespectCanCollide = true
+	return workspace:Raycast(from, to - from, params) ~= nil
+end
+
+-- fighters: { [model] = fighter }. Returns the fighters this move touches.
+function Hitbox.find(attacker, move, fighters, time)
+	local origin = attacker.root.CFrame
+	local models = {}
+	for model in pairs(fighters) do
+		table.insert(models, model)
+	end
+	local found = {}
+	for _, victim in pairs(fighters) do
+		if victim ~= attacker and victim.humanoid.Health > 0 then
+			local position = Hitbox.positionAt(victim, time)
+			if reaches(move, origin, position) and not wallBetween(origin.Position, position, models) then
+				table.insert(found, victim)
+			end
+		end
+	end
+	return found
+end
+
+return Hitbox
 ]====])
 
 add("ServerScriptService/QuaternityServer", "RateLimiter", "ModuleScript", [====[
@@ -399,6 +836,558 @@ end
 return CharacterService
 ]====])
 
+add("ServerScriptService/QuaternityServer/Services", "CombatService", "ModuleScript", [====[
+-- ServerScriptService.QuaternityServer.Services.CombatService (ModuleScript)
+-- Every rule of combat. Clients only ask to attack or block; this decides which
+-- move comes out, who it hits, and what happens to them. Players and training
+-- dummies are both "fighters" and follow the same rules.
+
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Quaternity = ReplicatedStorage.Quaternity
+local CONFIG = require(Quaternity.CombatConfig)
+local Network = require(Quaternity.Network)
+local Push = require(Quaternity.Push)
+local Styles = require(Quaternity.Styles)
+local Hitbox = require(script.Parent.Parent.Hitbox)
+local RateLimiter = require(script.Parent.Parent.RateLimiter)
+local MovementService = require(script.Parent.MovementService)
+local SessionService = require(script.Parent.SessionService)
+
+local CombatService = {}
+
+local fighters = {} -- model -> fighter
+local requests = RateLimiter.new()
+local combatEvent
+
+local EARLY = 0.03 -- network jitter can bring a well-timed attack in slightly early
+local REPEL_RADIUS = 16
+local FREEZE_HEIGHT = 16
+local ABSORB_HEAL = 10
+
+local function flat(v)
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+----------------------------------------------------------------------
+-- Fighters
+----------------------------------------------------------------------
+-- session is nil for dummies.
+function CombatService.register(model, styleId, session)
+	local fighter = {
+		model = model,
+		root = model.HumanoidRootPart,
+		humanoid = model:FindFirstChildOfClass("Humanoid"),
+		style = Styles.get(styleId),
+		session = session,
+		history = {},
+		guard = Styles.get(styleId).Guard,
+		guardRegenAt = 0,
+		blocking = false,
+		blockStart = 0,
+		blockEnd = 0,
+		perfectReady = false,
+		stunnedUntil = 0,
+		busyUntil = 0,
+		armorUntil = 0,
+		dodgeUntil = 0,
+		protectedUntil = 0,
+		heavyReadyAt = 0,
+		chainIndex = 0,
+		chainUntil = 0,
+		chainInAir = false,
+		buffered = false,
+		action = 0, -- goes up when an attack starts or is interrupted
+	}
+	fighters[model] = fighter
+	model:SetAttribute("Style", styleId)
+	model:SetAttribute("Guard", 1)
+	model:SetAttribute("Blocking", false)
+	model:SetAttribute("Stunned", false)
+	CollectionService:AddTag(model, "Fighter")
+	return fighter
+end
+
+function CombatService.unregister(model)
+	fighters[model] = nil
+	CollectionService:RemoveTag(model, "Fighter")
+end
+
+local function isActive(fighter)
+	return fighters[fighter.model] == fighter and fighter.humanoid.Health > 0 and fighter.root.Parent ~= nil
+end
+
+local function broadcast(origin, except, ...)
+	for _, player in ipairs(Players:GetPlayers()) do
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if player ~= except and root and (root.Position - origin).Magnitude <= CONFIG.EffectRange then
+			combatEvent:FireClient(player, ...)
+		end
+	end
+end
+
+----------------------------------------------------------------------
+-- Moving fighters around
+----------------------------------------------------------------------
+-- Players own their physics, so their own client applies the push.
+local function push(fighter, velocity, duration, controlHeight)
+	if fighter.session then
+		MovementService.allow(fighter.session, flat(velocity).Magnitude * duration * 1.5)
+		MovementService.allowRise(fighter.session, math.max(0, velocity.Y) * duration * 1.5)
+		combatEvent:FireClient(fighter.session.player, "Push", velocity, duration, controlHeight)
+	else
+		Push.apply(fighter.root, "Knockback", velocity, duration, controlHeight)
+	end
+end
+
+-- Up, then held in the air for a moment.
+local function pushThenHold(fighter, velocity, duration, holdTime)
+	push(fighter, velocity, duration, true)
+	local stamp = {}
+	fighter.holdStamp = stamp
+	task.delay(duration, function()
+		if fighter.holdStamp == stamp and isActive(fighter) then
+			push(fighter, Vector3.zero, holdTime, true)
+		end
+	end)
+end
+
+local function moveBehind(fighter, target)
+	local look = flat(target.root.CFrame.LookVector)
+	look = look.Magnitude > 0.01 and look.Unit or Vector3.zAxis
+	local position = target.root.Position - look * 4.5
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { fighter.model, target.model }
+	params.RespectCanCollide = true
+	if workspace:Raycast(target.root.Position, position - target.root.Position, params) then
+		return -- a wall is in the way
+	end
+	local cframe = CFrame.lookAt(position, position + look)
+	if fighter.session then
+		MovementService.teleport(fighter.session, cframe)
+	else
+		fighter.root.CFrame = cframe
+	end
+	broadcast(position, nil, "Blink", fighter.model)
+end
+
+----------------------------------------------------------------------
+-- States
+----------------------------------------------------------------------
+local function setBusy(fighter, untilTime)
+	fighter.busyUntil = untilTime
+	if fighter.session then
+		fighter.session.lockedUntil = math.max(untilTime, fighter.stunnedUntil)
+	end
+end
+
+local function setGuard(fighter, guard)
+	fighter.guard = math.clamp(guard, 0, fighter.style.Guard)
+	fighter.model:SetAttribute("Guard", math.floor(fighter.guard / fighter.style.Guard * 50 + 0.5) / 50)
+end
+
+function CombatService.setBlocking(fighter, on)
+	local now = os.clock()
+	if fighter.blocking == on then
+		return
+	end
+	if on then
+		if not isActive(fighter) or now < fighter.stunnedUntil or now < fighter.busyUntil - EARLY then
+			return
+		end
+		fighter.blockStart = now
+		fighter.perfectReady = now - fighter.blockEnd >= CONFIG.PerfectBlockRest
+	else
+		fighter.blockEnd = now
+	end
+	fighter.blocking = on
+	fighter.model:SetAttribute("Blocking", on)
+end
+
+local function stun(fighter, duration)
+	local now = os.clock()
+	fighter.action += 1 -- cancels whatever they were doing
+	fighter.chainIndex = 0
+	fighter.stunnedUntil = math.max(fighter.stunnedUntil, now + duration)
+	fighter.armorUntil = 0
+	CombatService.setBlocking(fighter, false)
+	setBusy(fighter, now)
+	fighter.model:SetAttribute("Stunned", true)
+end
+
+----------------------------------------------------------------------
+-- Landing a hit
+----------------------------------------------------------------------
+local function directionBetween(attacker, victim)
+	local offset = flat(victim.root.Position - attacker.root.Position)
+	if offset.Magnitude < 0.5 then
+		offset = flat(attacker.root.CFrame.LookVector)
+	end
+	return offset.Magnitude > 0.01 and offset.Unit or Vector3.zAxis
+end
+
+local PERFECT_BLOCK = {
+	-- Kapri: held helpless in midair
+	Freeze = function(_, attacker)
+		stun(attacker, 1.5)
+		pushThenHold(attacker, Vector3.new(0, FREEZE_HEIGHT / 0.25, 0), 0.25, 0.9)
+	end,
+	-- Amani: already behind them
+	Slip = function(defender, attacker)
+		stun(attacker, CONFIG.PerfectBlockStun)
+		moveBehind(defender, attacker)
+	end,
+	-- Khalil: takes the energy
+	Absorb = function(defender, attacker)
+		stun(attacker, CONFIG.PerfectBlockStun)
+		defender.humanoid.Health = math.min(defender.humanoid.MaxHealth, defender.humanoid.Health + ABSORB_HEAL)
+	end,
+	-- Jeremiah: the force field bursts
+	Repel = function(defender, attacker)
+		for _, other in pairs(fighters) do
+			local near = (other.root.Position - defender.root.Position).Magnitude <= REPEL_RADIUS
+			if other ~= defender and isActive(other) and (near or other == attacker) then
+				stun(other, CONFIG.PerfectBlockStun)
+				push(other, directionBetween(defender, other) * 70 + Vector3.new(0, 20, 0), 0.25, true)
+			end
+		end
+	end,
+}
+
+local function knockBack(attacker, victim, move, direction)
+	if move.Launch then
+		local up = Vector3.new(0, CONFIG.LaunchSpeed, 0)
+		pushThenHold(victim, up, CONFIG.LaunchTime, CONFIG.SuspendTime)
+		if not attacker.followed then -- once, however many people it lifts
+			attacker.followed = true
+			pushThenHold(attacker, up, CONFIG.LaunchTime, CONFIG.SuspendTime)
+		end
+	elseif move.Slam then
+		victim.holdStamp = nil
+		push(victim, direction * 20 + Vector3.new(0, -120, 0), 0.3, true)
+	elseif move.Suspend then
+		victim.holdStamp, attacker.holdStamp = nil, nil
+		push(victim, direction * 3, CONFIG.SuspendTime, true)
+		push(attacker, direction * 3, CONFIG.SuspendTime, true)
+	elseif move.Push > 0 or move.Lift > 0 then
+		victim.holdStamp = nil
+		push(victim, direction * move.Push + Vector3.new(0, move.Lift, 0), move.KnockDown and 0.28 or 0.12, move.Lift > 0)
+	end
+end
+
+local function isGuarding(victim, attacker)
+	if not victim.blocking then
+		return false
+	end
+	if victim.style.Block.AllAround then
+		return true
+	end
+	return victim.root.CFrame.LookVector:Dot(directionBetween(victim, attacker)) > -0.1
+end
+
+local function resolveHit(attacker, victim, move)
+	local now = os.clock()
+	local function report(result, damage)
+		broadcast(victim.root.Position, nil, "Hit", attacker.model, victim.model, move.Id, result, damage or 0)
+	end
+
+	if now < victim.dodgeUntil then
+		report("Dodged")
+		return
+	end
+	if now < victim.protectedUntil or victim.model:FindFirstChildOfClass("ForceField") then
+		return
+	end
+
+	if isGuarding(victim, attacker) then
+		if victim.perfectReady and now - victim.blockStart <= CONFIG.PerfectBlockWindow then
+			report("Perfect")
+			PERFECT_BLOCK[victim.style.PerfectBlock](victim, attacker)
+			return
+		end
+		victim.guardRegenAt = now + CONFIG.GuardRegenDelay
+		if not move.GuardBreak then
+			setGuard(victim, victim.guard - move.Damage * move.GuardDamage)
+		end
+		if victim.guard > 0 and not move.GuardBreak then
+			local chip = math.min(move.Damage * CONFIG.BlockChip, victim.humanoid.Health - 1) -- blocking never kills you
+			victim.humanoid:TakeDamage(math.max(0, chip))
+			report("Blocked", chip)
+			return
+		end
+		setGuard(victim, victim.style.Guard)
+		stun(victim, CONFIG.GuardBreakStun)
+		victim.humanoid:TakeDamage(move.Damage)
+		report("GuardBreak", move.Damage)
+		return
+	end
+
+	local armored = now < victim.armorUntil and not move.Heavy
+	victim.humanoid:TakeDamage(move.Damage)
+	report("Hit", move.Damage)
+	if armored then
+		return
+	end
+	stun(victim, move.Stun)
+	knockBack(attacker, victim, move, directionBetween(attacker, victim))
+	if move.KnockDown then
+		victim.protectedUntil = now + CONFIG.WakeUpProtection
+	end
+	if move.Blink then
+		moveBehind(attacker, victim)
+	end
+end
+
+----------------------------------------------------------------------
+-- Attacking
+----------------------------------------------------------------------
+local function startMove(fighter, move)
+	local now = os.clock()
+	CombatService.setBlocking(fighter, false)
+	fighter.action += 1
+	fighter.followed = false
+	setBusy(fighter, now + move.Length)
+	if move.Armor then
+		fighter.armorUntil = now + move.Hits[#move.Hits]
+	end
+	local session = fighter.session
+	if session and move.Step then
+		MovementService.allow(session, move.Step[1] * move.Step[2] * 1.35)
+	end
+	broadcast(fighter.root.Position, session and session.player, "Swing", fighter.model, move.Id)
+
+	local action = fighter.action
+	for _, hitTime in ipairs(move.Hits) do
+		task.delay(hitTime, function()
+			if fighter.action ~= action or not isActive(fighter) then
+				return -- interrupted
+			end
+			local rewind = 0
+			if session then
+				rewind = math.min(session.player:GetNetworkPing(), CONFIG.MaxRewind)
+			end
+			for _, victim in ipairs(Hitbox.find(fighter, move, fighters, os.clock() - rewind)) do
+				resolveHit(fighter, victim, move)
+				if fighter.action ~= action then
+					return -- a perfect block stopped the rest of the swing
+				end
+			end
+		end)
+	end
+end
+
+-- kind: "Light" or "Heavy". Returns true if the attack started or was queued.
+function CombatService.attack(fighter, kind, inAir, launch)
+	local now = os.clock()
+	if not isActive(fighter) or now < fighter.stunnedUntil then
+		return false
+	end
+	local wait = fighter.busyUntil - now
+	if wait > EARLY then
+		if wait > CONFIG.BufferTime or fighter.buffered then
+			return false
+		end
+		fighter.buffered = true
+		task.delay(wait, function()
+			fighter.buffered = false
+			CombatService.attack(fighter, kind, inAir, launch)
+		end)
+		return true
+	end
+
+	if kind == "Heavy" then
+		local move = fighter.style.Heavy
+		if now < fighter.heavyReadyAt - EARLY * 3 then
+			return false
+		end
+		fighter.heavyReadyAt = now + move.Cooldown
+		fighter.chainIndex = 0
+		startMove(fighter, move)
+		return true
+	end
+
+	if now > fighter.chainUntil or fighter.chainInAir ~= inAir then
+		fighter.chainIndex = 0
+	end
+	local move, index = Styles.nextLight(fighter.style, fighter.chainIndex, inAir, launch)
+	fighter.chainIndex = index
+	fighter.chainInAir = inAir
+	fighter.chainUntil = now + move.Length + CONFIG.ComboReset
+	startMove(fighter, move)
+	return true
+end
+
+----------------------------------------------------------------------
+-- Every frame
+----------------------------------------------------------------------
+local function update(dt)
+	local now = os.clock()
+	for model, fighter in pairs(fighters) do
+		if not fighter.root.Parent then
+			fighters[model] = nil
+			continue
+		end
+		Hitbox.record(fighter, now)
+		if fighter.stunnedUntil > 0 and now >= fighter.stunnedUntil then
+			fighter.stunnedUntil = 0
+			model:SetAttribute("Stunned", false)
+		end
+		if fighter.guard < fighter.style.Guard and not fighter.blocking and now >= fighter.guardRegenAt then
+			setGuard(fighter, fighter.guard + CONFIG.GuardRegen * dt)
+		end
+	end
+end
+
+local function onRequest(player, action, a, b)
+	local session = SessionService.get(player)
+	local fighter = player.Character and fighters[player.Character]
+	if not fighter or not session or fighter.session ~= session or session.state ~= "Alive" then
+		return
+	end
+	if action == "Block" then
+		CombatService.setBlocking(fighter, a == true)
+	elseif (action == "Light" or action == "Heavy") and requests:try(player, 0.05) then
+		CombatService.attack(fighter, action, a == true, b == true)
+	end
+end
+
+function CombatService.start()
+	combatEvent = Network.get("CombatEvent")
+	Network.get("CombatAction").OnServerEvent:Connect(onRequest)
+	RunService.Heartbeat:Connect(update)
+	MovementService.Dashed:Connect(function(session)
+		local fighter = session.player.Character and fighters[session.player.Character]
+		if fighter then
+			CombatService.setBlocking(fighter, false)
+			fighter.dodgeUntil = os.clock() + CONFIG.DodgeTime
+		end
+	end)
+end
+
+return CombatService
+]====])
+
+add("ServerScriptService/QuaternityServer/Services", "DummyService", "ModuleScript", [====[
+-- ServerScriptService.QuaternityServer.Services.DummyService (ModuleScript)
+-- Training dummies in the middle of the plaza: one stands still, one always
+-- blocks, and one fights back. They use the same combat rules as players.
+
+local Players = game:GetService("Players")
+
+local CombatService = require(script.Parent.CombatService)
+
+local DummyService = {}
+
+local RESPAWN_TIME = 3
+local LEASH = 24 -- the sparring dummy ignores anyone further than this from its spot
+local DUMMIES = {
+	{ name = "Training Dummy", style = "Khalil", position = Vector3.new(-10, 5, 0), health = 200, color = Color3.fromRGB(150, 150, 165) },
+	{ name = "Blocking Dummy", style = "Jeremiah", position = Vector3.new(0, 5, 0), health = 200, color = Color3.fromRGB(90, 120, 190), blocks = true },
+	{ name = "Sparring Dummy", style = "Amani", position = Vector3.new(10, 5, 0), health = 200, color = Color3.fromRGB(190, 80, 70), fights = true },
+}
+
+local function build(spec)
+	local description = Instance.new("HumanoidDescription")
+	for _, limb in ipairs({ "HeadColor", "TorsoColor", "LeftArmColor", "RightArmColor", "LeftLegColor", "RightLegColor" }) do
+		description[limb] = spec.color
+	end
+	local model = Players:CreateHumanoidModelFromDescriptionAsync(description, Enum.HumanoidRigType.R15)
+	model.Name = spec.name
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	humanoid.MaxHealth = spec.health
+	humanoid.Health = spec.health
+	humanoid.WalkSpeed = 12
+	humanoid.BreakJointsOnDeath = true
+	model:PivotTo(CFrame.new(spec.position))
+	model.Parent = workspace
+	model.HumanoidRootPart:SetNetworkOwner(nil) -- the server moves it, never a nearby player
+	return model, humanoid
+end
+
+local function nearestPlayer(position)
+	local best, bestDistance
+	for _, player in ipairs(Players:GetPlayers()) do
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if root and player:GetAttribute("SpawnState") == "Alive" then
+			local distance = (root.Position - position).Magnitude
+			if not best or distance < bestDistance then
+				best, bestDistance = root, distance
+			end
+		end
+	end
+	return best, bestDistance
+end
+
+local function face(root, target)
+	local goal = Vector3.new(target.X, root.Position.Y, target.Z)
+	if (goal - root.Position).Magnitude > 0.5 then
+		root.CFrame = CFrame.lookAt(root.Position, goal)
+	end
+end
+
+local function think(spec, fighter)
+	local root, humanoid = fighter.root, fighter.humanoid
+	if fighter.stunnedUntil > os.clock() then
+		return
+	end
+	if spec.blocks then
+		local target = nearestPlayer(root.Position)
+		if target then
+			face(root, target.Position)
+		end
+		CombatService.setBlocking(fighter, true)
+	elseif spec.fights then
+		local target = nearestPlayer(spec.position)
+		if target and (target.Position - spec.position).Magnitude < LEASH then
+			if (target.Position - root.Position).Magnitude > 6 then
+				humanoid:MoveTo(target.Position)
+			else
+				face(root, target.Position)
+				CombatService.attack(fighter, "Light", false, false)
+				if fighter.chainIndex >= 3 then
+					fighter.restUntil = os.clock() + 1.4 -- an opening to hit back
+				end
+			end
+		elseif (root.Position - spec.position).Magnitude > 3 then
+			humanoid:MoveTo(spec.position)
+		end
+	end
+end
+
+local function run(spec)
+	while true do
+		local ok, model, humanoid = pcall(build, spec)
+		if not ok then
+			warn("[Quaternity] could not build " .. spec.name .. ": " .. tostring(model))
+			task.wait(10)
+			continue
+		end
+		local fighter = CombatService.register(model, spec.style, nil)
+		while humanoid.Health > 0 and model.Parent do
+			if os.clock() >= (fighter.restUntil or 0) then
+				think(spec, fighter)
+			end
+			task.wait(0.15)
+		end
+		CombatService.unregister(model)
+		task.wait(RESPAWN_TIME)
+		model:Destroy()
+	end
+end
+
+function DummyService.start()
+	for _, spec in ipairs(DUMMIES) do
+		task.spawn(run, spec)
+	end
+end
+
+return DummyService
+]====])
+
 add("ServerScriptService/QuaternityServer/Services", "MovementService", "ModuleScript", [====[
 -- ServerScriptService.QuaternityServer.Services.MovementService (ModuleScript)
 -- Movement runs on the player's own device so it feels instant. This service
@@ -413,6 +1402,7 @@ local Quaternity = ReplicatedStorage.Quaternity
 local GameConfig = require(Quaternity.GameConfig)
 local Characters = require(Quaternity.Characters)
 local Network = require(Quaternity.Network)
+local Signal = require(Quaternity.Signal)
 local RateLimiter = require(script.Parent.Parent.RateLimiter)
 local SessionService = require(script.Parent.SessionService)
 
@@ -420,7 +1410,9 @@ local MOVE = GameConfig.Movement
 local CHECK = GameConfig.AntiCheat
 local BODY_BOX = Vector3.new(6, 9, 6)
 
-local MovementService = {}
+local MovementService = {
+	Dashed = Signal.new(), -- (session) an approved dash
+}
 local limiters = { Dash = RateLimiter.new(), AirJump = RateLimiter.new(), Land = RateLimiter.new() }
 local moveEffect
 
@@ -442,6 +1434,7 @@ function MovementService.track(session, def, root)
 		budget = speed * CHECK.BurstSeconds,
 		maxRise = stats.JumpHeight * (1 + stats.AirJumps) + CHECK.RiseSlack,
 		lastCFrame = root.CFrame,
+		extraRise = 0,
 		groundCFrame = root.CFrame,
 		lastTime = os.clock(),
 		resumeAt = 0,
@@ -452,10 +1445,27 @@ function MovementService.untrack(session)
 	session.motion = nil
 end
 
--- Let a player travel extra studs. Dashes use it now; teleports and knockback will too.
+-- Let a player travel extra studs: dashes, lunges and knockback.
 function MovementService.allow(session, studs)
 	if session.motion then
 		session.motion.budget += studs
+	end
+end
+
+-- Let a player rise above their normal jump until they next touch the ground.
+function MovementService.allowRise(session, studs)
+	if session.motion then
+		session.motion.extraRise += studs
+	end
+end
+
+-- Move a player somewhere on purpose.
+function MovementService.teleport(session, cframe)
+	local motion = session.motion
+	if motion then
+		motion.root.CFrame = cframe
+		motion.lastCFrame = cframe
+		motion.resumeAt = os.clock() + CHECK.CorrectionGrace
 	end
 end
 
@@ -499,7 +1509,8 @@ local function check(session, now)
 	end
 	if isSupported(motion.root.Parent, cframe.Position) then
 		motion.groundCFrame = cframe
-	elseif cframe.Y - motion.groundCFrame.Y > motion.maxRise then
+		motion.extraRise = 0
+	elseif cframe.Y - motion.groundCFrame.Y > motion.maxRise + motion.extraRise then
 		pullBack(session, motion, motion.groundCFrame, now)
 		return
 	end
@@ -527,6 +1538,10 @@ local function onMoveAction(player, kind)
 	if not (limiter and session and session.state == "Alive" and session.motion) then
 		return
 	end
+	-- Set by CombatService while stunned or mid-attack; the slack allows for network jitter
+	if kind ~= "Land" and os.clock() < (session.lockedUntil or 0) - 0.15 then
+		return
+	end
 	local stats = Characters.get(session.characterId).Movement
 	local interval = MOVE.MinActionInterval[kind] or stats.DashCooldown * CHECK.DashCooldownTolerance
 	if not limiter:try(player, interval) then
@@ -534,6 +1549,7 @@ local function onMoveAction(player, kind)
 	end
 	if kind == "Dash" then
 		MovementService.allow(session, stats.DashSpeed * stats.DashTime * CHECK.DashTolerance)
+		MovementService.Dashed:Fire(session)
 	end
 	broadcast(player, kind, session.motion.root.Position)
 end
@@ -625,6 +1641,7 @@ local Quaternity = ReplicatedStorage.Quaternity
 local GameConfig = require(Quaternity.GameConfig)
 local Characters = require(Quaternity.Characters)
 local SessionService = require(script.Parent.SessionService)
+local CombatService = require(script.Parent.CombatService)
 local MovementService = require(script.Parent.MovementService)
 local WorldService = require(script.Parent.WorldService)
 
@@ -667,6 +1684,7 @@ local function onDied(session, character)
 		return
 	end
 	MovementService.untrack(session)
+	CombatService.unregister(character)
 	SessionService.setState(session, "Dead")
 	session.player:SetAttribute("RespawnAt", workspace:GetServerTimeNow() + GameConfig.Spawn.RespawnDelay)
 	task.delay(GameConfig.Spawn.RespawnDelay, function()
@@ -686,6 +1704,9 @@ function SpawnService.spawn(session)
 	end
 	SessionService.setState(session, "Spawning")
 	MovementService.untrack(session)
+	if player.Character then
+		CombatService.unregister(player.Character)
+	end
 	player.RespawnLocation = WorldService.pickSpawn()
 
 	local character = loadCharacter(player, def.Id)
@@ -708,6 +1729,7 @@ function SpawnService.spawn(session)
 	player.ReplicationFocus = nil -- stream the map around the character again
 	SessionService.setState(session, "Alive")
 	MovementService.track(session, def, root)
+	CombatService.register(character, def.Id, session)
 
 	humanoid.Died:Once(function()
 		onDied(session, character)
@@ -725,8 +1747,11 @@ add("ServerScriptService/QuaternityServer/Services", "WorldService", "ModuleScri
 -- ServerScriptService.QuaternityServer.Services.WorldService (ModuleScript)
 -- Owns the map: makes sure one exists and hands out spawn points.
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Characters = require(ReplicatedStorage.Quaternity.Characters)
 local WorldBuilder = require(script.Parent.Parent.WorldBuilder)
 
 local WorldService = {}
@@ -758,6 +1783,16 @@ function WorldService.init()
 		end
 	end
 	assert(#spawnPoints > 0, "QuaternityWorld.SpawnPoints needs at least one SpawnLocation")
+
+	-- Clients surround every tagged gem with that character's energy
+	for _, def in ipairs(Characters.list()) do
+		local shrine = world:FindFirstChild(def.Id .. "Shrine")
+		local gem = shrine and shrine:FindFirstChild("Core")
+		if gem then
+			gem:SetAttribute("CharacterId", def.Id)
+			CollectionService:AddTag(gem, "Gem")
+		end
+	end
 
 	-- Players in the menu have no character, so stream the plaza to them instead.
 	local function focusOnPlaza(player)
@@ -869,7 +1904,10 @@ add("StarterPlayerScripts", "QuaternityClient", "LocalScript", [====[
 -- StarterPlayer.StarterPlayerScripts.QuaternityClient (LocalScript)
 -- Starts every client controller, in order.
 
-local START_ORDER = { "InputController", "MovementController", "CameraController", "EffectsController", "UIController" }
+local START_ORDER = {
+	"InputController", "MovementController", "CameraController", "EffectsController",
+	"AnimationController", "CombatController", "UIController",
+}
 
 local controllers = {}
 for _, name in ipairs(START_ORDER) do
@@ -881,6 +1919,210 @@ end
 ]====])
 
 add("StarterPlayerScripts/QuaternityClient", "Controllers", "Folder", [====[
+]====])
+
+add("StarterPlayerScripts/QuaternityClient/Controllers", "AnimationController", "ModuleScript", [====[
+-- StarterPlayerScripts.QuaternityClient.Controllers.AnimationController (ModuleScript)
+-- Plays the hand-made poses in Quaternity.Poses on every nearby fighter, on top
+-- of Roblox's normal walk and idle animations. It writes each joint after the
+-- Animator has run, so no animation has to be uploaded.
+
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Quaternity = ReplicatedStorage:WaitForChild("Quaternity")
+local Poses = require(Quaternity:WaitForChild("Poses"))
+local Styles = require(Quaternity:WaitForChild("Styles"))
+
+local AnimationController = {}
+
+local RANGE = 160 -- further fighters keep only their normal animations
+local HIT_STOP = 0.06
+local STRIKE_LEAD = 0.035 -- strikes start this long before the hit lands
+local RATE = { Wind = 45, Strike = 60, React = 40, Guard = 22, Release = 12 } -- higher = snappier
+
+-- Pose code -> the body part its joint is stored in
+local PARTS = {
+	LT = "LowerTorso", UT = "UpperTorso", H = "Head",
+	RUA = "RightUpperArm", RLA = "RightLowerArm", RH = "RightHand",
+	LUA = "LeftUpperArm", LLA = "LeftLowerArm", LH = "LeftHand",
+	RUL = "RightUpperLeg", RLL = "RightLowerLeg", RF = "RightFoot",
+	LUL = "LeftUpperLeg", LLL = "LeftLowerLeg", LF = "LeftFoot",
+}
+
+-- Poses as joint offsets, worked out once
+local frames = {}
+for name, pose in pairs(Poses) do
+	local out = {}
+	for code, v in pairs(pose) do
+		out[code] = CFrame.new(v[4] or 0, v[5] or 0, v[6] or 0) * CFrame.Angles(math.rad(v[1]), math.rad(v[2]), math.rad(v[3]))
+	end
+	frames[name] = out
+end
+
+local rigs = {} -- model -> rig
+
+local function findJoints(model)
+	local joints = {}
+	for code, partName in pairs(PARTS) do
+		local part = model:FindFirstChild(partName)
+		-- Newer avatars use AnimationConstraints, older ones Motor6Ds; both have Transform
+		local joint = part and (part:FindFirstChildOfClass("AnimationConstraint") or part:FindFirstChildOfClass("Motor6D"))
+		if joint then
+			joints[code] = joint
+		end
+	end
+	return joints
+end
+
+local function getRig(model)
+	local rig = rigs[model]
+	if not rig then
+		rig = { root = model:FindFirstChild("HumanoidRootPart"), joints = nil, state = {}, clock = 0, hurtSide = false }
+		rigs[model] = rig
+	end
+	return rig
+end
+
+-- keys: { { time, pose name, rate }, ... }. After duration the body goes back to normal.
+local function play(model, keys, duration, move)
+	local rig = getRig(model)
+	rig.track = { keys = keys, duration = duration, move = move }
+	rig.clock = 0
+end
+
+----------------------------------------------------------------------
+-- What other controllers call
+----------------------------------------------------------------------
+function AnimationController.swing(model, move)
+	local keys = {}
+	local from = 0
+	for i, hitTime in ipairs(move.Hits) do
+		table.insert(keys, { from, move.Swings[i][1], RATE.Wind })
+		table.insert(keys, { math.max(from + 0.03, hitTime - STRIKE_LEAD), move.Swings[i][2], RATE.Strike })
+		from = hitTime + 0.03
+	end
+	play(model, keys, math.max(move.Hits[#move.Hits] + 0.12, move.Length * 0.85), move)
+end
+
+-- kind: "Hurt", "Launched" or "Broken"
+function AnimationController.react(model, kind, duration)
+	local pose = kind
+	if kind == "Hurt" then
+		local rig = getRig(model)
+		rig.hurtSide = not rig.hurtSide
+		pose = rig.hurtSide and "HurtR" or "HurtL"
+	end
+	play(model, { { 0, pose, RATE.React } }, duration)
+end
+
+function AnimationController.cancel(model)
+	local rig = rigs[model]
+	if rig then
+		rig.track = nil
+	end
+end
+
+-- The move this fighter is in the middle of, if any
+function AnimationController.currentMove(model)
+	local rig = rigs[model]
+	return rig and rig.track and rig.track.move
+end
+
+-- A tiny freeze on impact sells the weight of a hit
+function AnimationController.hitStop(model)
+	getRig(model).frozenUntil = os.clock() + HIT_STOP
+end
+
+-- The local player's guard goes up at once instead of waiting for the server
+function AnimationController.predictBlock(model, on)
+	getRig(model).predictedBlock = on
+end
+
+----------------------------------------------------------------------
+-- Every frame, after Roblox's Animator
+----------------------------------------------------------------------
+local function targetPose(model, rig, dt)
+	local track = rig.track
+	if track then
+		if os.clock() >= (rig.frozenUntil or 0) then
+			rig.clock += dt
+		end
+		if rig.clock < track.duration then
+			local current = track.keys[1]
+			for _, key in ipairs(track.keys) do
+				if rig.clock >= key[1] then
+					current = key
+				end
+			end
+			return frames[current[2]], current[3]
+		end
+		rig.track = nil
+	end
+	local blocking = rig.predictedBlock
+	if blocking == nil then
+		blocking = model:GetAttribute("Blocking")
+	end
+	local style = blocking and Styles.get(model:GetAttribute("Style"))
+	if style then
+		return frames[style.Block.Pose], RATE.Guard
+	end
+	return nil, RATE.Release
+end
+
+local function updateRig(model, rig, dt)
+	local pose, rate = targetPose(model, rig, dt)
+	if not pose and next(rig.state) == nil then
+		return
+	end
+	rig.joints = rig.joints or findJoints(model)
+	local blend = 1 - math.exp(-dt * rate)
+	local release = 1 - math.exp(-dt * RATE.Release)
+	for code, joint in pairs(rig.joints) do
+		local goal = pose and pose[code]
+		local state = rig.state[code]
+		if goal then
+			if state then
+				state.frame = state.frame:Lerp(goal, blend)
+				state.weight += (1 - state.weight) * blend
+			else
+				state = { frame = goal, weight = blend }
+				rig.state[code] = state
+			end
+		elseif state then
+			state.weight -= state.weight * release
+			if state.weight < 0.01 then
+				rig.state[code] = nil
+				state = nil
+			end
+		end
+		if state then
+			joint.Transform = joint.Transform:Lerp(state.frame, state.weight)
+		end
+	end
+end
+
+function AnimationController.start()
+	CollectionService:GetInstanceRemovedSignal("Fighter"):Connect(function(model)
+		rigs[model] = nil
+	end)
+	RunService.PreSimulation:Connect(function(dt)
+		local camera = workspace.CurrentCamera
+		if not camera then
+			return
+		end
+		for _, model in ipairs(CollectionService:GetTagged("Fighter")) do
+			local rig = getRig(model)
+			rig.root = rig.root or model:FindFirstChild("HumanoidRootPart")
+			if rig.root and (rig.root.Position - camera.CFrame.Position).Magnitude < RANGE then
+				updateRig(model, rig, dt)
+			end
+		end
+	end)
+end
+
+return AnimationController
 ]====])
 
 add("StarterPlayerScripts/QuaternityClient/Controllers", "CameraController", "ModuleScript", [====[
@@ -980,11 +2222,460 @@ end
 return CameraController
 ]====])
 
+add("StarterPlayerScripts/QuaternityClient/Controllers", "CombatController", "ModuleScript", [====[
+-- StarterPlayerScripts.QuaternityClient.Controllers.CombatController (ModuleScript)
+-- The local player's fighting, plus everything they see and hear when anyone
+-- fights. Attacks start here immediately so they feel instant; the server works
+-- out separately whether they were allowed and who they hit (CombatService).
+
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local Quaternity = ReplicatedStorage:WaitForChild("Quaternity")
+local CONFIG = require(Quaternity:WaitForChild("CombatConfig"))
+local Characters = require(Quaternity:WaitForChild("Characters"))
+local Network = require(Quaternity:WaitForChild("Network"))
+local Push = require(Quaternity:WaitForChild("Push"))
+local Signal = require(Quaternity:WaitForChild("Signal"))
+local Styles = require(Quaternity:WaitForChild("Styles"))
+local CombatEffects = require(script.Parent.Parent.Effects.CombatEffects)
+local Sounds = require(script.Parent.Parent.Effects.Sounds)
+local AnimationController = require(script.Parent.AnimationController)
+local CameraController = require(script.Parent.CameraController)
+local InputController = require(script.Parent.InputController)
+local MovementController = require(script.Parent.MovementController)
+
+local CombatController = {
+	HitLanded = Signal.new(), -- (damage) the local player hit someone
+}
+
+local LOCK_RANGE = 10 -- extra studs beyond a move's reach that it will turn towards someone
+local LOCK_CONE = 0.35 -- how far off your aim a target can be (dot product)
+local STOP_DISTANCE = 4 -- lunges end this far from the target
+local ATTACK_SPEED = 0.3 -- share of walking speed while attacking
+local JUMP_MEMORY = 0.25 -- holding jump counts for a launcher this long after the last jump signal
+
+local player = Players.LocalPlayer
+local combatAction
+
+local body = nil -- the local fighter; replaced on every spawn
+local held = { Light = false, Block = false }
+local queued = nil -- { kind, untilTime }
+local lastJumpSignal = -1
+local looks = {} -- model -> { trails, shield }, for every fighter
+
+local function flat(v)
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+local function isActive()
+	return body ~= nil and body.humanoid.Health > 0 and body.root.Parent ~= nil and player:GetAttribute("SpawnState") == "Alive"
+end
+
+local function isStunned()
+	return body.model:GetAttribute("Stunned") == true
+end
+
+local function colorsOf(model)
+	local def = Characters.get(model:GetAttribute("Style"))
+	if def then
+		return def.AuraColor, def.GlowColor
+	end
+	return Color3.new(1, 1, 1), Color3.new(1, 1, 1)
+end
+
+----------------------------------------------------------------------
+-- Aiming
+----------------------------------------------------------------------
+-- Where the player means to attack: the way they're steering, or where they look
+local function aimDirection()
+	local direction = flat(body.humanoid.MoveDirection)
+	if direction.Magnitude < 0.1 then
+		direction = flat(workspace.CurrentCamera.CFrame.LookVector)
+	end
+	return direction.Magnitude > 0.01 and direction.Unit or flat(body.root.CFrame.LookVector)
+end
+
+local function findTarget(aim, range)
+	local best, bestScore
+	for _, model in ipairs(CollectionService:GetTagged("Fighter")) do
+		local root = model:FindFirstChild("HumanoidRootPart")
+		local humanoid = model:FindFirstChildOfClass("Humanoid")
+		if model ~= body.model and root and humanoid and humanoid.Health > 0 then
+			local offset = root.Position - body.root.Position
+			local distance = offset.Magnitude
+			local facing = distance > 0.5 and flat(offset).Unit:Dot(aim) or 1
+			if distance <= range and (facing >= LOCK_CONE or distance < 4) then
+				local score = distance - facing * 6
+				if not best or score < bestScore then
+					best, bestScore = root, score
+				end
+			end
+		end
+	end
+	return best
+end
+
+----------------------------------------------------------------------
+-- Attacking
+----------------------------------------------------------------------
+local function wantsLauncher()
+	return os.clock() - lastJumpSignal < JUMP_MEMORY
+		or UserInputService:IsKeyDown(Enum.KeyCode.Space)
+		or UserInputService:IsGamepadButtonDown(Enum.UserInputType.Gamepad1, Enum.KeyCode.ButtonA)
+end
+
+local function lunge(move, target, inAir)
+	local speed, time = move.Step[1], move.Step[2]
+	local direction = flat(body.root.CFrame.LookVector)
+	if target then
+		local offset = target.Position - body.root.Position
+		if not inAir then
+			offset = flat(offset)
+		end
+		if not move.Passes then
+			time = math.min(time, math.max(0, offset.Magnitude - STOP_DISTANCE) / speed)
+		end
+		if offset.Magnitude > 0.5 then
+			direction = offset
+		end
+	end
+	if time > 0.015 and direction.Magnitude > 0.01 then
+		Push.apply(body.root, "Lunge", direction.Unit * speed, time, inAir)
+	end
+end
+
+local function swing(model, move)
+	AnimationController.swing(model, move)
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if root then
+		Sounds.play(move.Heavy and "HeavySwing" or "Swing", root.Position)
+	end
+	if move.Burst then
+		task.delay(move.Hits[1], function()
+			if root and root.Parent and AnimationController.currentMove(model) == move then
+				local color, glow = colorsOf(model)
+				CombatEffects.burst(move.Burst, root, move, color, glow)
+				Sounds.play("Burst", root.Position)
+			end
+		end)
+	end
+end
+
+local function startMove(kind)
+	local now = os.clock()
+	local inAir = body.humanoid.FloorMaterial == Enum.Material.Air
+	local launch = wantsLauncher()
+	local move
+	if kind == "Heavy" then
+		move = body.style.Heavy
+		body.heavyReadyAt = now + move.Cooldown
+		body.chainIndex = 0
+	else
+		if now > body.chainUntil or body.chainInAir ~= inAir then
+			body.chainIndex = 0
+		end
+		move, body.chainIndex = Styles.nextLight(body.style, body.chainIndex, inAir, launch)
+		body.chainInAir = inAir
+		body.chainUntil = now + move.Length + CONFIG.ComboReset
+	end
+	body.busyUntil = now + move.Length
+	body.blockSent = false
+	AnimationController.predictBlock(body.model, false)
+	combatAction:FireServer(kind, inAir, launch)
+
+	local aim = aimDirection()
+	local target = findTarget(aim, (move.Radius or move.Range) + LOCK_RANGE)
+	local face = target and flat(target.Position - body.root.Position) or aim
+	if face.Magnitude > 0.1 then
+		body.root.CFrame = CFrame.lookAt(body.root.Position, body.root.Position + face)
+	end
+	if move.Step then
+		lunge(move, target, inAir)
+	end
+	swing(body.model, move)
+end
+
+local function tryAttack(kind)
+	if not isActive() or isStunned() or MovementController.isDashing() then
+		return false
+	end
+	local now = os.clock()
+	if now < body.busyUntil or (kind == "Heavy" and now < body.heavyReadyAt) then
+		return false
+	end
+	startMove(kind)
+	return true
+end
+
+----------------------------------------------------------------------
+-- Every frame
+----------------------------------------------------------------------
+-- Keeps asking until the server agrees, e.g. when block is held through a stun
+local function updateBlock(now, free)
+	local want = held.Block and free and not MovementController.isDashing()
+	local agreed = body.model:GetAttribute("Blocking") == true
+	if want ~= body.blockSent or (want and not agreed and now - body.blockSentAt > 0.4) then
+		body.blockSent = want
+		body.blockSentAt = now
+		combatAction:FireServer("Block", want)
+		AnimationController.predictBlock(body.model, want)
+	end
+end
+
+local function step()
+	if not isActive() then
+		MovementController.locked = false
+		MovementController.speedScale = 1
+		return
+	end
+	local now = os.clock()
+	local stunned = isStunned()
+	if stunned then
+		body.busyUntil = now
+		body.chainIndex = 0
+	end
+
+	if queued and now > queued[2] then
+		queued = nil
+	end
+	if queued and tryAttack(queued[1]) then
+		queued = nil
+	elseif held.Light and not held.Block then
+		tryAttack("Light")
+	end
+
+	local attacking = now < body.busyUntil
+	updateBlock(now, not stunned and not attacking)
+
+	MovementController.locked = stunned or attacking
+	MovementController.speedScale = stunned and 0 or attacking and ATTACK_SPEED or body.blockSent and CONFIG.BlockSpeed or 1
+	body.humanoid.AutoRotate = not (stunned or attacking)
+	-- Holding jump means "launcher" during a chain, so it mustn't also jump
+	local canJump = not (stunned or body.blockSent or now < body.busyUntil + 0.1)
+	if canJump ~= body.canJump then
+		body.canJump = canJump
+		body.humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, canJump)
+	end
+end
+
+-- Trails and shields for every fighter in view
+local function updateLooks()
+	for model, look in pairs(looks) do
+		local color, glow = colorsOf(model)
+		if not look.trails and model:FindFirstChild("RightHand") and model:FindFirstChild("LeftFoot") then
+			look.trails = CombatEffects.addTrails(model, color, glow)
+		end
+		local swinging = AnimationController.currentMove(model) ~= nil
+		if look.trails and look.swinging ~= swinging then
+			look.swinging = swinging
+			for _, trail in ipairs(look.trails) do
+				trail.Enabled = swinging
+			end
+		end
+		local blocking = model:GetAttribute("Blocking") == true
+		if body and model == body.model then
+			blocking = body.blockSent
+		end
+		if blocking and not look.shield then
+			local style = Styles.get(model:GetAttribute("Style"))
+			look.shield = style and CombatEffects.addShield(model, style.Block.AllAround, color)
+		elseif not blocking and look.shield then
+			look.shield:Destroy()
+			look.shield = nil
+		end
+	end
+end
+
+----------------------------------------------------------------------
+-- What the server reports
+----------------------------------------------------------------------
+local onEvent = {}
+
+function onEvent.Swing(model, moveId)
+	local move = Styles.move(moveId)
+	if model and move then
+		swing(model, move)
+	end
+end
+
+function onEvent.Push(velocity, duration, controlHeight)
+	if isActive() then
+		Push.apply(body.root, "Knockback", velocity, duration, controlHeight)
+	end
+end
+
+function onEvent.Blink(model)
+	local root = model and model:FindFirstChild("HumanoidRootPart")
+	if root then
+		local color, glow = colorsOf(model)
+		CombatEffects.blink(root.Position, color, glow)
+		Sounds.play("Blink", root.Position)
+	end
+end
+
+function onEvent.Hit(attacker, victim, moveId, result, damage)
+	local move = Styles.move(moveId)
+	local root = victim and victim:FindFirstChild("HumanoidRootPart")
+	local attackerRoot = attacker and attacker:FindFirstChild("HumanoidRootPart")
+	if not (move and root and attackerRoot) then
+		return -- too far away to be loaded on this device
+	end
+	local mine = body ~= nil and (attacker == body.model or victim == body.model)
+	local onMe = body ~= nil and victim == body.model
+	local toward = attackerRoot.Position - root.Position
+	local point = root.Position + (toward.Magnitude > 0.1 and toward.Unit or Vector3.zero) * 1.2 + Vector3.new(0, 0.8, 0)
+	local color, glow = colorsOf(attacker)
+	local victimColor, victimGlow = colorsOf(victim)
+
+	if result == "Hit" then
+		local current = AnimationController.currentMove(victim)
+		local armored = current and current.Armor and not move.Heavy
+		if not armored then
+			local thrown = move.Launch or move.Suspend or move.Slam or move.KnockDown
+			AnimationController.react(victim, thrown and "Launched" or "Hurt", thrown and move.Stun or math.min(move.Stun, 0.35))
+		end
+		CombatEffects.hit(victim, point, color, glow, move.Heavy)
+		Sounds.play(move.Heavy and "HeavyHit" or "Hit", point)
+		AnimationController.hitStop(attacker)
+		AnimationController.hitStop(victim)
+	elseif result == "Blocked" then
+		CombatEffects.block(point, victimGlow)
+		Sounds.play("Block", point)
+	elseif result == "Perfect" then
+		AnimationController.react(attacker, "Broken", CONFIG.PerfectBlockStun)
+		CombatEffects.perfect(victim, point, victimColor, victimGlow)
+		Sounds.play("Perfect", point)
+	elseif result == "GuardBreak" then
+		AnimationController.react(victim, "Broken", CONFIG.GuardBreakStun)
+		CombatEffects.guardBreak(victim, point, victimGlow)
+		Sounds.play("GuardBreak", point)
+	elseif result == "Dodged" then
+		Sounds.play("Dodge", point)
+	end
+
+	if mine then
+		if damage >= 1 then
+			CombatEffects.number(root.Position, tostring(math.floor(damage * 10 + 0.5) / 10),
+				onMe and Color3.fromRGB(255, 95, 95) or glow, move.Heavy and 34 or 24)
+		end
+		local words = { Perfect = "PERFECT BLOCK", GuardBreak = "GUARD BREAK", Dodged = "DODGED" }
+		if words[result] then
+			CombatEffects.number(root.Position + Vector3.new(0, 1.5, 0), words[result], victimGlow, 22)
+		end
+		if result ~= "Dodged" then
+			CameraController.shake((move.Heavy or result == "Perfect" or result == "GuardBreak") and 0.55 or 0.25)
+		end
+		if not onMe and (result == "Hit" or result == "GuardBreak") then
+			CombatController.HitLanded:Fire(damage)
+		end
+	end
+end
+
+----------------------------------------------------------------------
+-- For the HUD
+----------------------------------------------------------------------
+-- 0 = just used, 1 = ready
+function CombatController.heavyCharge()
+	if not body then
+		return 1
+	end
+	return 1 - math.clamp((body.heavyReadyAt - os.clock()) / body.style.Heavy.Cooldown, 0, 1)
+end
+
+----------------------------------------------------------------------
+-- Setup
+----------------------------------------------------------------------
+local function onCharacter(character)
+	body = nil
+	queued = nil
+	local humanoid = character:WaitForChild("Humanoid", 10)
+	local root = character:WaitForChild("HumanoidRootPart", 10)
+	local style = Styles.get(player:GetAttribute("CharacterId"))
+	if not (humanoid and root and style) or player.Character ~= character then
+		return
+	end
+	body = {
+		model = character,
+		humanoid = humanoid,
+		root = root,
+		style = style,
+		chainIndex = 0,
+		chainUntil = 0,
+		chainInAir = false,
+		busyUntil = 0,
+		heavyReadyAt = 0,
+		blockSent = false,
+		blockSentAt = 0,
+		canJump = true,
+	}
+end
+
+local function watchFighter(model)
+	looks[model] = looks[model] or {}
+end
+
+function CombatController.start()
+	combatAction = Network.get("CombatAction")
+	Network.get("CombatEvent").OnClientEvent:Connect(function(kind, ...)
+		if onEvent[kind] then
+			onEvent[kind](...)
+		end
+	end)
+
+	InputController.Pressed:Connect(function(action)
+		if action == "Light" or action == "Heavy" then
+			if not tryAttack(action) then
+				queued = { action, os.clock() + CONFIG.BufferTime }
+			end
+		end
+		if held[action] ~= nil then
+			held[action] = true
+		end
+	end)
+	InputController.Released:Connect(function(action)
+		if held[action] ~= nil then
+			held[action] = false
+		end
+	end)
+	UserInputService.JumpRequest:Connect(function()
+		lastJumpSignal = os.clock()
+	end)
+
+	CollectionService:GetInstanceAddedSignal("Fighter"):Connect(watchFighter)
+	CollectionService:GetInstanceRemovedSignal("Fighter"):Connect(function(model)
+		local look = looks[model]
+		if look and look.shield then
+			look.shield:Destroy()
+		end
+		looks[model] = nil
+	end)
+	for _, model in ipairs(CollectionService:GetTagged("Fighter")) do
+		watchFighter(model)
+	end
+
+	RunService.Heartbeat:Connect(function()
+		step()
+		updateLooks()
+	end)
+	player.CharacterAdded:Connect(onCharacter)
+	if player.Character then
+		task.spawn(onCharacter, player.Character)
+	end
+end
+
+return CombatController
+]====])
+
 add("StarterPlayerScripts/QuaternityClient/Controllers", "EffectsController", "ModuleScript", [====[
 -- StarterPlayerScripts.QuaternityClient.Controllers.EffectsController (ModuleScript)
--- Draws every player's aura, speed trail and movement bursts on this client.
+-- Draws every fighter's and gem's lightning aura, speed trails and movement bursts.
 -- Only built-in Roblox particle textures are used, so nothing needs uploading.
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -993,11 +2684,11 @@ local Quaternity = ReplicatedStorage:WaitForChild("Quaternity")
 local Characters = require(Quaternity:WaitForChild("Characters"))
 local Network = require(Quaternity:WaitForChild("Network"))
 local Settings = require(script.Parent.Parent.Settings)
+local EnergyAura = require(script.Parent.Parent.Effects.EnergyAura)
 local MovementController = require(script.Parent.MovementController)
 
 local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
-local AURA_RATE = 24
 local BURSTS = {
 	Dash = { spark = 18, smoke = 6 },
 	AirJump = { spark = 12, smoke = 4 },
@@ -1005,7 +2696,8 @@ local BURSTS = {
 }
 
 local EffectsController = {}
-local rigs = {} -- player -> { root, def, aura, trail, spark, smoke }
+local rigs = {} -- player -> { root, def, trail, spark, smoke }
+local auras = {} -- part -> EnergyAura
 
 local function attachment(root, name, y)
 	local a = Instance.new("Attachment")
@@ -1027,10 +2719,6 @@ local function emitter(parent, texture, def, props)
 	return e
 end
 
-local function auraRate()
-	return Settings.get("LowEffects") and AURA_RATE * 0.3 or AURA_RATE
-end
-
 local function buildRig(player, character)
 	rigs[player] = nil
 	local root = character:WaitForChild("HumanoidRootPart", 10)
@@ -1039,24 +2727,7 @@ local function buildRig(player, character)
 		return
 	end
 
-	-- Rises from the feet so it wraps the whole body
-	local aura = emitter(attachment(root, "AuraPoint", -2.6), SMOKE, def, {
-		Rate = auraRate(),
-		Lifetime = NumberRange.new(0.7, 1.2),
-		Speed = NumberRange.new(4, 6),
-		SpreadAngle = Vector2.new(22, 22),
-		RotSpeed = NumberRange.new(-90, 90),
-		Rotation = NumberRange.new(0, 360),
-		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(1, 3) }),
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.25, 0.78),
-			NumberSequenceKeypoint.new(1, 1),
-		}),
-		LightEmission = 0.4,
-		LockedToPart = true,
-	})
-	aura.Name = "Aura"
+	auras[root] = EnergyAura.new(root, def.AuraColor, def.GlowColor, EnergyAura.FIGHTER)
 
 	local light = Instance.new("PointLight")
 	light.Name = "AuraLight"
@@ -1082,7 +2753,6 @@ local function buildRig(player, character)
 	rigs[player] = {
 		root = root,
 		def = def,
-		aura = aura,
 		trail = trail,
 		spark = emitter(feet, SPARK, def, {
 			Lifetime = NumberRange.new(0.25, 0.5),
@@ -1110,6 +2780,25 @@ function EffectsController.burst(player, kind)
 		local scale = Settings.get("LowEffects") and 0.35 or 1
 		rig.spark:Emit(math.ceil(counts.spark * scale))
 		rig.smoke:Emit(math.ceil(counts.smoke * scale))
+	end
+end
+
+local function updateAuras(dt)
+	local low, calm = Settings.get("LowEffects"), not Settings.get("Flashes")
+	for part, aura in pairs(auras) do
+		if part.Parent then
+			aura:update(dt, low, calm)
+		else
+			auras[part] = nil
+		end
+	end
+end
+
+-- Shrine gems carry a "Gem" tag and a CharacterId (WorldService sets them)
+local function watchGem(gem)
+	local def = Characters.get(gem:GetAttribute("CharacterId"))
+	if def and not auras[gem] then
+		auras[gem] = EnergyAura.new(gem, def.AuraColor, def.GlowColor, EnergyAura.GEM)
 	end
 end
 
@@ -1143,19 +2832,20 @@ function EffectsController.start()
 		watchPlayer(player)
 	end
 
-	RunService.Heartbeat:Connect(updateTrails)
+	CollectionService:GetInstanceAddedSignal("Gem"):Connect(watchGem)
+	for _, gem in ipairs(CollectionService:GetTagged("Gem")) do
+		watchGem(gem)
+	end
+
+	RunService.Heartbeat:Connect(function(dt)
+		updateTrails()
+		updateAuras(dt)
+	end)
 	MovementController.Moved:Connect(function(kind)
 		EffectsController.burst(Players.LocalPlayer, kind)
 	end)
 	Network.get("MoveEffect").OnClientEvent:Connect(function(kind, player)
 		EffectsController.burst(player, kind)
-	end)
-	Settings.Changed:Connect(function(key)
-		if key == "LowEffects" then
-			for _, rig in pairs(rigs) do
-				rig.aura.Rate = auraRate()
-			end
-		end
 	end)
 end
 
@@ -1181,7 +2871,13 @@ local BINDINGS = {
 	Dash = { Enum.KeyCode.Q, Enum.KeyCode.ButtonB },
 	Characters = { Enum.KeyCode.M, Enum.KeyCode.ButtonSelect },
 	Settings = { Enum.KeyCode.N },
+	Light = { Enum.UserInputType.MouseButton1, Enum.KeyCode.ButtonX },
+	Heavy = { Enum.KeyCode.R, Enum.KeyCode.ButtonY },
+	Block = { Enum.KeyCode.F, Enum.KeyCode.ButtonL1 },
 }
+
+local MENU_ACTIONS = { Characters = true, Settings = true } -- these work while a menu is open
+local gameplay = true
 
 local actionByKey = {}
 for action, keys in pairs(BINDINGS) do
@@ -1190,24 +2886,40 @@ for action, keys in pairs(BINDINGS) do
 	end
 end
 
+-- UIController turns gameplay actions off while a menu is open.
+function InputController.setGameplay(on)
+	gameplay = on
+	if not on then
+		InputController.release("Sprint")
+		InputController.release("Light")
+		InputController.release("Block")
+	end
+end
+
 -- On-screen buttons call these two directly.
 function InputController.press(action)
-	InputController.Pressed:Fire(action)
+	if gameplay or MENU_ACTIONS[action] then
+		InputController.Pressed:Fire(action)
+	end
 end
 
 function InputController.release(action)
 	InputController.Released:Fire(action)
 end
 
+local function actionOf(input)
+	return actionByKey[input.KeyCode] or actionByKey[input.UserInputType]
+end
+
 function InputController.start()
 	UserInputService.InputBegan:Connect(function(input, processed)
-		local action = actionByKey[input.KeyCode]
+		local action = actionOf(input)
 		if action and not processed then
 			InputController.press(action)
 		end
 	end)
 	UserInputService.InputEnded:Connect(function(input)
-		local action = actionByKey[input.KeyCode]
+		local action = actionOf(input)
 		if action then
 			InputController.release(action)
 		end
@@ -1215,6 +2927,8 @@ function InputController.start()
 	-- Alt-tabbing away swallows the key release
 	UserInputService.WindowFocusReleased:Connect(function()
 		InputController.release("Sprint")
+		InputController.release("Light")
+		InputController.release("Block")
 	end)
 end
 
@@ -1235,15 +2949,18 @@ local Quaternity = ReplicatedStorage:WaitForChild("Quaternity")
 local GameConfig = require(Quaternity:WaitForChild("GameConfig"))
 local Characters = require(Quaternity:WaitForChild("Characters"))
 local Network = require(Quaternity:WaitForChild("Network"))
+local Push = require(Quaternity:WaitForChild("Push"))
 local Signal = require(Quaternity:WaitForChild("Signal"))
 local Settings = require(script.Parent.Parent.Settings)
 local InputController = require(script.Parent.InputController)
 
 local MOVE = GameConfig.Movement
-local DASH_FORCE = 1e6 -- far more than a character's weight, so the dash speed is exact
 
 local MovementController = {
 	Moved = Signal.new(), -- (kind, strength 0-1): "Dash", "AirJump", "Land"
+	-- Set by CombatController every frame
+	locked = false, -- true while attacking or stunned: no dash or air jump
+	speedScale = 1,
 }
 
 local player = Players.LocalPlayer
@@ -1280,7 +2997,7 @@ local function dashDirection()
 end
 
 local function dash()
-	if not isAlive() or player:GetAttribute("SpawnState") ~= "Alive" then
+	if not isAlive() or MovementController.locked or player:GetAttribute("SpawnState") ~= "Alive" then
 		return
 	end
 	local stats = body.stats
@@ -1294,21 +3011,13 @@ local function dash()
 	end
 	body.dashReadyAt = now + stats.DashCooldown
 
-	local velocity = Instance.new("LinearVelocity")
-	velocity.Name = "Dash"
-	velocity.Attachment0 = body.attachment
-	velocity.RelativeTo = Enum.ActuatorRelativeTo.World
-	velocity.VectorVelocity = dashDirection() * stats.DashSpeed
-	velocity.ForceLimitsEnabled = true
-	velocity.ForceLimitMode = Enum.ForceLimitMode.PerAxis
 	-- Air dashes hold their height; ground dashes leave gravity alone so they follow slopes
-	velocity.MaxAxesForce = Vector3.new(DASH_FORCE, airborne and DASH_FORCE or 0, DASH_FORCE)
-	velocity.Parent = body.root
+	Push.apply(body.root, "Dash", dashDirection() * stats.DashSpeed, stats.DashTime, airborne)
+	body.dashingUntil = now + stats.DashTime
 
 	local current = body
 	task.delay(stats.DashTime, function()
-		velocity:Destroy()
-		if body == current and isAlive() then
+		if body == current and isAlive() and not current.root:FindFirstChild("Push") then
 			-- Come out of the dash at running speed instead of sliding on
 			local v = current.root.AssemblyLinearVelocity
 			local horizontal = Vector3.new(v.X, 0, v.Z)
@@ -1329,7 +3038,7 @@ local function onJumpRequest()
 	local now = os.clock()
 	local fresh = now - lastJumpRequest > MOVE.JumpRepeatGap
 	lastJumpRequest = now
-	if not fresh or not isAlive() or not isAirborne() or body.airJumps <= 0 then
+	if not fresh or not isAlive() or MovementController.locked or not isAirborne() or body.airJumps <= 0 then
 		return
 	end
 	body.airJumps -= 1
@@ -1356,8 +3065,9 @@ local function step(dt)
 	elseif body.speed > target then
 		body.speed = math.max(target, body.speed - MOVE.Deceleration * dt)
 	end
-	if math.abs(humanoid.WalkSpeed - body.speed) > 0.01 then
-		humanoid.WalkSpeed = body.speed
+	local speed = body.speed * MovementController.speedScale
+	if math.abs(humanoid.WalkSpeed - speed) > 0.01 then
+		humanoid.WalkSpeed = speed
 	end
 
 	if isAirborne() then
@@ -1385,6 +3095,10 @@ function MovementController.dashCharge()
 	return 1 - math.clamp((body.dashReadyAt - os.clock()) / body.stats.DashCooldown, 0, 1)
 end
 
+function MovementController.isDashing()
+	return body ~= nil and os.clock() < body.dashingUntil
+end
+
 function MovementController.isSprinting()
 	return sprinting
 end
@@ -1400,18 +3114,15 @@ local function onCharacter(character)
 	if not (humanoid and root and def) or player.Character ~= character then
 		return
 	end
-	local attachment = Instance.new("Attachment")
-	attachment.Name = "DashAttachment"
-	attachment.Parent = root
 	body = {
 		humanoid = humanoid,
 		root = root,
-		attachment = attachment,
 		stats = def.Movement,
 		speed = def.Movement.WalkSpeed,
 		airJumps = def.Movement.AirJumps,
 		airDashes = def.Movement.AirDashes,
 		dashReadyAt = 0,
+		dashingUntil = 0,
 		airborne = false,
 		fallSpeed = 0,
 	}
@@ -1477,6 +3188,7 @@ local function show(menu)
 	screens.HUD.gui.Enabled = playing and menu == nil
 	screens.CharacterSelect.gui.Enabled = menu == "CharacterSelect"
 	screens.SettingsMenu.gui.Enabled = menu == "SettingsMenu"
+	InputController.setGameplay(playing and menu == nil)
 	if menu == "CharacterSelect" and justOpened then
 		screens.CharacterSelect.refresh()
 	end
@@ -1539,6 +3251,539 @@ end
 return UIController
 ]====])
 
+add("StarterPlayerScripts/QuaternityClient", "Effects", "Folder", [====[
+]====])
+
+add("StarterPlayerScripts/QuaternityClient/Effects", "CombatEffects", "ModuleScript", [====[
+-- StarterPlayerScripts.QuaternityClient.Effects.CombatEffects (ModuleScript)
+-- Everything you see when fighters clash: sparks, crackling bolts, shockwaves,
+-- shields, blinks and damage numbers. All built from Roblox's own parts.
+
+local TweenService = game:GetService("TweenService")
+
+local Settings = require(script.Parent.Parent.Settings)
+
+local CombatEffects = {}
+
+local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
+local WHITE = Color3.new(1, 1, 1)
+local random = Random.new()
+
+local folder
+
+local function scene()
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name = "QuaternityEffects"
+		folder.Parent = workspace
+	end
+	return folder
+end
+
+local function newPart(name, cframe, size)
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Transparency = 1
+	part.Size = size or Vector3.one
+	part.CFrame = cframe
+	return part
+end
+
+local function tween(instance, time, goal, style)
+	TweenService:Create(instance, TweenInfo.new(time, style or Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal):Play()
+end
+
+local function removeAfter(instance, seconds)
+	task.delay(seconds, function()
+		instance:Destroy()
+	end)
+end
+
+local function low()
+	return Settings.get("LowEffects")
+end
+
+----------------------------------------------------------------------
+-- Building blocks
+----------------------------------------------------------------------
+local function sparks(position, color, count, speed, size)
+	local host = newPart("Sparks", CFrame.new(position))
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Texture = SPARK
+	emitter.Color = ColorSequence.new(WHITE, color)
+	emitter.Rate = 0
+	emitter.Lifetime = NumberRange.new(0.15, 0.4)
+	emitter.Speed = NumberRange.new(speed * 0.5, speed)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Drag = 5
+	emitter.Size = NumberSequence.new(size, 0)
+	emitter.LightEmission = 1
+	emitter.Parent = host
+	host.Parent = scene()
+	emitter:Emit(math.ceil(count * (low() and 0.4 or 1)))
+	removeAfter(host, 0.6)
+end
+
+-- One jagged line from a to b that fades out
+local function bolt(a, b, color, width)
+	local host = newPart("Bolt", CFrame.new(a))
+	local segments = 4
+	local jitter = (b - a).Magnitude * 0.14
+	local previous
+	for i = 0, segments do
+		local point = Instance.new("Attachment")
+		local offset = (b - a) * (i / segments)
+		if i > 0 and i < segments then
+			offset += random:NextUnitVector() * jitter
+		end
+		point.Position = offset
+		point.Parent = host
+		if previous then
+			local beam = Instance.new("Beam")
+			beam.Attachment0 = previous
+			beam.Attachment1 = point
+			beam.Color = ColorSequence.new(color)
+			beam.LightEmission = 1
+			beam.LightInfluence = 0
+			beam.FaceCamera = true
+			beam.Segments = 1
+			beam.Width0 = width * (1 - (i - 1) / segments * 0.8)
+			beam.Width1 = width * (1 - i / segments * 0.8)
+			beam.Transparency = NumberSequence.new(0.1)
+			beam.Parent = host
+			tween(beam, 0.16, { Width0 = 0, Width1 = 0 })
+		end
+		previous = point
+	end
+	host.Parent = scene()
+	removeAfter(host, 0.2)
+end
+
+local function crackle(position, color, count, length)
+	if low() then
+		count = math.ceil(count / 3)
+	end
+	for _ = 1, count do
+		bolt(position, position + random:NextUnitVector() * length * random:NextNumber(0.6, 1.1), color, 0.22)
+	end
+end
+
+-- A flat ring that grows: two curved beams, each half a circle
+local function ring(cframe, color, radius, time, width)
+	local host = newPart("Ring", cframe)
+	host.Parent = scene()
+	local right, left = Instance.new("Attachment"), Instance.new("Attachment")
+	right.Parent, left.Parent = host, host
+	local beams = {}
+	for side = -1, 1, 2 do
+		local beam = Instance.new("Beam")
+		beam.Attachment0 = right
+		beam.Attachment1 = left
+		beam.Color = ColorSequence.new(color)
+		beam.LightEmission = 1
+		beam.LightInfluence = 0
+		beam.FaceCamera = true
+		beam.Segments = 24
+		beam.Parent = host
+		beams[side] = beam
+	end
+	task.spawn(function()
+		local start = os.clock()
+		while true do
+			local t = math.min(1, (os.clock() - start) / time)
+			local r = math.max(0.1, radius * (1 - (1 - t) ^ 3))
+			for side, beam in pairs(beams) do
+				-- Beams leave along each attachment's X axis; both point the same way to make a half circle
+				beam.CurveSize0 = side * r * 4 / 3
+				beam.CurveSize1 = -side * r * 4 / 3
+				beam.Width0 = width * (1 - t)
+				beam.Width1 = width * (1 - t)
+			end
+			right.CFrame = CFrame.new(r, 0, 0) * CFrame.Angles(0, math.pi / 2, 0)
+			left.CFrame = CFrame.new(-r, 0, 0) * CFrame.Angles(0, math.pi / 2, 0)
+			if t >= 1 then
+				break
+			end
+			task.wait()
+		end
+		host:Destroy()
+	end)
+end
+
+local function ball(position, color, radius, time, material)
+	local part = newPart("Ball", CFrame.new(position), Vector3.one)
+	part.Shape = Enum.PartType.Ball
+	part.Material = material or Enum.Material.Neon
+	part.Color = color
+	part.Transparency = 0.45
+	part.Parent = scene()
+	tween(part, time, { Size = Vector3.one * radius * 2, Transparency = 1 }, Enum.EasingStyle.Cubic)
+	removeAfter(part, time + 0.05)
+end
+
+local function flash(model, color, strength)
+	if not Settings.get("Flashes") then
+		return
+	end
+	local highlight = model:FindFirstChild("HitFlash")
+	if not highlight then
+		highlight = Instance.new("Highlight")
+		highlight.Name = "HitFlash"
+		highlight.OutlineTransparency = 1
+		highlight.DepthMode = Enum.HighlightDepthMode.Occluded
+		highlight.Parent = model
+	end
+	highlight.FillColor = color
+	highlight.FillTransparency = strength
+	tween(highlight, 0.18, { FillTransparency = 1 })
+end
+
+function CombatEffects.number(position, text, color, size)
+	local host = newPart("Number", CFrame.new(position + Vector3.new(random:NextNumber(-1.5, 1.5), 2.5, 0)))
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromOffset(180, 50)
+	gui.AlwaysOnTop = true
+	gui.LightInfluence = 0
+	gui.MaxDistance = 150
+	gui.Parent = host
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamBlack
+	label.TextSize = size
+	label.TextColor3 = color
+	label.TextStrokeTransparency = 0.3
+	label.Text = text
+	label.Parent = gui
+	host.Parent = scene()
+	tween(gui, 0.7, { StudsOffset = Vector3.new(0, 2.5, 0) })
+	task.delay(0.4, function()
+		tween(label, 0.3, { TextTransparency = 1, TextStrokeTransparency = 1 })
+	end)
+	removeAfter(host, 0.75)
+end
+
+----------------------------------------------------------------------
+-- Results of a hit
+----------------------------------------------------------------------
+-- color/glow belong to whoever landed it
+function CombatEffects.hit(model, position, color, glow, heavy)
+	flash(model, WHITE, heavy and 0.1 or 0.45)
+	sparks(position, color, heavy and 26 or 12, heavy and 55 or 34, heavy and 1.3 or 0.8)
+	crackle(position, glow, heavy and 7 or 3, heavy and 6 or 3)
+	if heavy then
+		ring(CFrame.new(position) * CFrame.Angles(random:NextNumber(-0.4, 0.4), 0, random:NextNumber(-0.4, 0.4)), glow, 7, 0.28, 0.6)
+	end
+end
+
+function CombatEffects.block(position, color)
+	sparks(position, color, 8, 22, 0.6)
+	ring(CFrame.new(position) * CFrame.Angles(math.pi / 2, 0, 0), color, 2.6, 0.16, 0.3)
+end
+
+function CombatEffects.perfect(model, position, color, glow)
+	flash(model, glow, 0)
+	sparks(position, color, 30, 60, 1.1)
+	crackle(position, glow, 8, 8)
+	ring(CFrame.new(position), WHITE, 9, 0.35, 0.8)
+	ring(CFrame.new(position) * CFrame.Angles(math.pi / 2, 0, 0), glow, 6, 0.3, 0.5)
+end
+
+function CombatEffects.guardBreak(model, position, color)
+	flash(model, WHITE, 0.1)
+	sparks(position, color, 34, 60, 1.3)
+	crackle(position, color, 6, 7)
+	ball(position, color, 5, 0.3)
+end
+
+-- A swing that draws its own shape when it lands. kind: "ring", "sphere" or "ground"
+function CombatEffects.burst(kind, root, move, color, glow)
+	if kind == "ring" then
+		local cframe = root.CFrame * CFrame.new(0, 0.5, -3) * CFrame.Angles(math.pi / 2, 0, 0)
+		ring(cframe, glow, 5, 0.3, 0.7)
+		if not low() then
+			ring(cframe * CFrame.new(0, 3, 0), color, 7.5, 0.38, 0.5)
+		end
+	elseif kind == "sphere" then
+		ball(root.Position, color, move.Radius, 0.42, Enum.Material.ForceField)
+		ring(CFrame.new(root.Position), glow, move.Radius, 0.42, 0.9)
+		crackle(root.Position, glow, 8, move.Radius)
+	elseif kind == "ground" then
+		local centre = root.Position + root.CFrame.LookVector * 5 - Vector3.new(0, 2.6, 0)
+		ring(CFrame.new(centre), glow, move.Range + 2, 0.4, 1)
+		sparks(centre, color, 24, 45, 1.4)
+		for i = 1, low() and 3 or 8 do
+			local angle = i / 8 * math.pi * 2 + random:NextNumber(-0.3, 0.3)
+			bolt(centre, centre + Vector3.new(math.cos(angle), 0.08, math.sin(angle)) * random:NextNumber(6, 11), glow, 0.4)
+		end
+	end
+end
+
+function CombatEffects.blink(position, color, glow)
+	ball(position, color, 4, 0.22)
+	crackle(position, glow, 6, 6)
+end
+
+----------------------------------------------------------------------
+-- Things that stay on while active
+----------------------------------------------------------------------
+-- Streaks behind both hands (or feet) while attacking
+function CombatEffects.addTrails(model, color, glow)
+	local trails = {}
+	for _, name in ipairs({ "RightHand", "LeftHand", "RightFoot", "LeftFoot" }) do
+		local limb = model:FindFirstChild(name)
+		if limb then
+			local a, b = Instance.new("Attachment"), Instance.new("Attachment")
+			a.Name, b.Name = "SwingTrailA", "SwingTrailB"
+			a.Position, b.Position = Vector3.new(0, 0.45, 0), Vector3.new(0, -0.45, 0)
+			a.Parent, b.Parent = limb, limb
+			local trail = Instance.new("Trail")
+			trail.Name = "SwingTrail"
+			trail.Attachment0 = a
+			trail.Attachment1 = b
+			trail.Color = ColorSequence.new(glow, color)
+			trail.Transparency = NumberSequence.new(0.25, 1)
+			trail.LightEmission = 1
+			trail.Lifetime = 0.14
+			trail.FaceCamera = true
+			trail.Enabled = false
+			trail.Parent = limb
+			table.insert(trails, trail)
+		end
+	end
+	return trails
+end
+
+-- Jeremiah's force field surrounds him; everyone else gets a small shield in front.
+function CombatEffects.addShield(model, allAround, color)
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return nil
+	end
+	local shield = newPart("Shield", root.CFrame, allAround and Vector3.one * 9.5 or Vector3.new(4.6, 5.6, 0.6))
+	shield.Shape = Enum.PartType.Ball
+	if not allAround then
+		shield.Shape = Enum.PartType.Block
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Sphere
+		mesh.Parent = shield
+	end
+	shield.Anchored = false
+	shield.Massless = true
+	shield.Material = Enum.Material.ForceField
+	shield.Color = color
+	shield.Transparency = 0
+	shield.CFrame = root.CFrame * CFrame.new(0, 0, allAround and 0 or -2.4)
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = root
+	weld.Part1 = shield
+	weld.Parent = shield
+	shield.Parent = scene()
+	return shield
+end
+
+return CombatEffects
+]====])
+
+add("StarterPlayerScripts/QuaternityClient/Effects", "EnergyAura", "ModuleScript", [====[
+-- StarterPlayerScripts.QuaternityClient.Effects.EnergyAura (ModuleScript)
+-- Lightning that surges up and around something: a fighter or a shrine gem.
+-- Each bolt is a chain of Beams (a thin bright core inside a wide soft glow)
+-- that jumps to a new jagged shape several times a second. No uploads needed.
+
+local EnergyAura = {}
+EnergyAura.__index = EnergyAura
+
+local random = Random.new()
+
+-- shape: { Bolts, Segments, Radius, Bottom, Top, Core, Glow, Range }
+--   Core/Glow = line widths, Range = how far away (studs) it is still drawn
+EnergyAura.FIGHTER = { Bolts = 5, Segments = 5, Radius = 2.1, Bottom = -2.9, Top = 2.8, Core = 0.09, Glow = 0.5, Range = 120 }
+EnergyAura.GEM = { Bolts = 7, Segments = 6, Radius = 5.6, Bottom = -5.5, Top = 5.5, Core = 0.22, Glow = 1.3, Range = 260 }
+
+-- part: what it surrounds. Bolts always rise straight up, even if the part is tilted.
+function EnergyAura.new(part, auraColor, glowColor, shape)
+	local self = setmetatable({
+		part = part,
+		shape = shape,
+		upright = shape == EnergyAura.GEM and part.CFrame.Rotation:Inverse() or CFrame.new(),
+		bolts = {},
+		shown = nil,
+	}, EnergyAura)
+
+	local folder = Instance.new("Folder")
+	folder.Name = "EnergyAura"
+	self.folder = folder
+	for _ = 1, shape.Bolts do
+		local bolt = { points = {}, cores = {}, glows = {}, age = 0, life = 0, on = true }
+		for i = 1, shape.Segments + 1 do
+			local point = Instance.new("Attachment")
+			point.Name = "AuraBolt"
+			point.Parent = part
+			bolt.points[i] = point
+		end
+		for i = 1, shape.Segments do
+			local function beam(name, color, width, emission)
+				local b = Instance.new("Beam")
+				b.Name = name
+				b.Attachment0 = bolt.points[i]
+				b.Attachment1 = bolt.points[i + 1]
+				b.Color = ColorSequence.new(color)
+				b.LightEmission = emission
+				b.LightInfluence = 0
+				b.FaceCamera = true
+				b.Segments = 1
+				b.Width0 = width
+				b.Width1 = width
+				b.Parent = folder
+				return b
+			end
+			bolt.cores[i] = beam("Core", glowColor, shape.Core, 1)
+			bolt.glows[i] = beam("Glow", auraColor, shape.Glow, 0.6)
+		end
+		table.insert(self.bolts, bolt)
+	end
+	folder.Parent = part
+	return self
+end
+
+-- A new jagged path that climbs while it winds part of the way around
+local function strike(self, bolt, calm)
+	local shape = self.shape
+	local height = shape.Top - shape.Bottom
+	local from = shape.Bottom + random:NextNumber(0, height * 0.45)
+	local to = math.min(shape.Top, from + height * random:NextNumber(0.4, 0.8))
+	local angle = random:NextNumber(0, math.pi * 2)
+	local turn = random:NextNumber(0.5, 1.2) * math.pi * (random:NextInteger(0, 1) * 2 - 1)
+	local strength = random:NextNumber(0.6, 1.25)
+	for i, point in ipairs(bolt.points) do
+		local t = (i - 1) / shape.Segments
+		local a = angle + turn * t + random:NextNumber(-0.25, 0.25)
+		local r = shape.Radius * random:NextNumber(0.72, 1.15)
+		local y = from + (to - from) * t + random:NextNumber(-0.07, 0.07) * height
+		point.Position = self.upright * Vector3.new(math.cos(a) * r, y, math.sin(a) * r)
+	end
+	for i, core in ipairs(bolt.cores) do
+		local glow = bolt.glows[i]
+		-- Thin at both ends of the bolt
+		local w0 = strength * math.sin(math.pi * math.clamp((i - 1) / shape.Segments, 0.06, 0.94))
+		local w1 = strength * math.sin(math.pi * math.clamp(i / shape.Segments, 0.06, 0.94))
+		core.Width0, core.Width1 = shape.Core * w0, shape.Core * w1
+		glow.Width0, glow.Width1 = shape.Glow * w0, shape.Glow * w1
+	end
+	bolt.age = 0
+	bolt.life = random:NextNumber(0.07, 0.18) * (calm and 4 or 1)
+end
+
+-- Call every frame. low: fewer bolts and no glow. calm: no fast flicker.
+function EnergyAura:update(dt, low, calm)
+	local camera = workspace.CurrentCamera
+	local visible = camera ~= nil and (camera.CFrame.Position - self.part.Position).Magnitude < self.shape.Range
+	local state = visible and (low and "low" or "full") or "off"
+	if state ~= self.shown then
+		self.shown = state
+		for index, bolt in ipairs(self.bolts) do
+			bolt.on = visible and (not low or index <= 2)
+			bolt.age, bolt.life = 0, 0
+			for i, core in ipairs(bolt.cores) do
+				core.Enabled = bolt.on
+				bolt.glows[i].Enabled = bolt.on and not low
+			end
+		end
+	end
+	if not visible then
+		return
+	end
+	for _, bolt in ipairs(self.bolts) do
+		if bolt.on then
+			bolt.age += dt
+			if bolt.age >= bolt.life then
+				strike(self, bolt, calm)
+			end
+			local fade = (bolt.age / bolt.life) ^ 2
+			local core = NumberSequence.new(fade)
+			local glow = NumberSequence.new(0.55 + 0.45 * fade)
+			for i, beam in ipairs(bolt.cores) do
+				beam.Transparency = core
+				bolt.glows[i].Transparency = glow
+			end
+		end
+	end
+end
+
+return EnergyAura
+]====])
+
+add("StarterPlayerScripts/QuaternityClient/Effects", "Sounds", "ModuleScript", [====[
+-- StarterPlayerScripts.QuaternityClient.Effects.Sounds (ModuleScript)
+-- Combat sounds built from the ones that ship with Roblox, pitched and layered.
+-- To use your own, replace an id in SOUNDS; nothing else has to change.
+
+
+local Sounds = {}
+
+local BUILT_IN = "rbxasset://sounds/"
+-- name -> layers of { file or asset id, volume, speed }
+local SOUNDS = {
+	Swing = { { BUILT_IN .. "swoosh.wav", 0.35, 1.5 } },
+	HeavySwing = { { BUILT_IN .. "swordlunge.wav", 0.4, 0.75 } },
+	Hit = { { BUILT_IN .. "hit.wav", 0.5, 1.25 } },
+	HeavyHit = { { BUILT_IN .. "hit.wav", 0.7, 0.8 }, { BUILT_IN .. "bass.wav", 0.5, 1.2 } },
+	Block = { { BUILT_IN .. "collide.wav", 0.5, 1.5 } },
+	Perfect = { { BUILT_IN .. "unsheath.wav", 0.6, 1.6 }, { BUILT_IN .. "electronicpingshort.wav", 0.35, 1.3 } },
+	GuardBreak = { { BUILT_IN .. "glassbreak.wav", 0.6, 0.9 }, { BUILT_IN .. "bass.wav", 0.4, 1 } },
+	Dodge = { { BUILT_IN .. "swoosh.wav", 0.3, 2 } },
+	Blink = { { BUILT_IN .. "swordslash.wav", 0.3, 1.8 } },
+	Burst = { { BUILT_IN .. "impact_explosion_03.mp3", 0.4, 1.3 } },
+}
+
+local host
+local lastPlayed = {}
+
+function Sounds.play(name, position)
+	-- One hit on several people shouldn't be several times as loud
+	local now = os.clock()
+	if now - (lastPlayed[name] or 0) < 0.03 then
+		return
+	end
+	lastPlayed[name] = now
+	if not host then
+		host = Instance.new("Part")
+		host.Name = "QuaternitySounds"
+		host.Anchored = true
+		host.CanCollide = false
+		host.CanQuery = false
+		host.CanTouch = false
+		host.Transparency = 1
+		host.Size = Vector3.one
+		host.Parent = workspace
+	end
+	local point = Instance.new("Attachment")
+	point.Position = position -- the host stays at the origin, so this is a world position
+	point.Parent = host
+	for _, layer in ipairs(SOUNDS[name]) do
+		local sound = Instance.new("Sound")
+		sound.SoundId = layer[1]
+		sound.Volume = layer[2]
+		sound.PlaybackSpeed = layer[3] * (0.94 + math.random() * 0.12)
+		sound.RollOffMinDistance = 12
+		sound.RollOffMaxDistance = 160
+		sound.Parent = point
+		sound:Play()
+	end
+	task.delay(3, function()
+		point:Destroy()
+	end)
+end
+
+return Sounds
+]====])
+
 add("StarterPlayerScripts/QuaternityClient", "Settings", "ModuleScript", [====[
 -- StarterPlayerScripts.QuaternityClient.Settings (ModuleScript)
 -- The player's preferences for this visit. Saving them arrives with DataStores in Phase 6.
@@ -1553,9 +3798,10 @@ local Settings = { Changed = Signal.new() } -- Changed(key, value)
 Settings.OPTIONS = {
 	{ key = "ToggleSprint", label = "Toggle sprint", hint = "Press once to sprint instead of holding",
 		default = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled },
-	{ key = "ScreenShake", label = "Screen shake", hint = "Camera shake on heavy landings", default = true },
+	{ key = "ScreenShake", label = "Screen shake", hint = "Camera shake on hits and heavy landings", default = true },
+	{ key = "Flashes", label = "Flashes", hint = "Turn off for softer lightning and no hit flashes", default = true },
 	{ key = "SpeedCamera", label = "Speed camera", hint = "Widen the view as you move faster", default = true },
-	{ key = "LowEffects", label = "Low effects", hint = "Fewer particles, for slower devices", default = false },
+	{ key = "LowEffects", label = "Low effects", hint = "Fewer effects, for slower devices", default = false },
 }
 
 local values = {}
@@ -1819,7 +4065,7 @@ return CharacterSelect
 
 add("StarterPlayerScripts/QuaternityClient/UI", "HUD", "ModuleScript", [====[
 -- StarterPlayerScripts.QuaternityClient.UI.HUD (ModuleScript)
--- In-game display: health, dash charge, menu buttons, respawn timer, and
+-- In-game display: health, guard, dash and heavy charge, combo counter, menu buttons, respawn timer, and
 -- touch buttons on phones and tablets.
 
 local Players = game:GetService("Players")
@@ -1829,6 +4075,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Characters = require(ReplicatedStorage:WaitForChild("Quaternity"):WaitForChild("Characters"))
 local Theme = require(script.Parent.Theme)
+local CombatController = require(script.Parent.Parent.Controllers.CombatController)
 local InputController = require(script.Parent.Parent.Controllers.InputController)
 local MovementController = require(script.Parent.Parent.Controllers.MovementController)
 
@@ -1836,6 +4083,7 @@ local HUD = {}
 
 local BAR_WIDTH = 440
 local MIN_SCALE = 0.78
+local COMBO_TIME = 1.5 -- seconds without a hit before the counter clears
 
 local function buildTouchButtons(gui)
 	-- Placed around Roblox's own jump button, which sits in the bottom right corner
@@ -1847,11 +4095,12 @@ local function buildTouchButtons(gui)
 		BackgroundTransparency = 1,
 		Parent = gui,
 	})
-	local function round(name, label, x, y)
+	local function round(name, label, x, y, size)
+		size = size or 68
 		local button = Theme.make("TextButton", {
 			Name = name,
 			Position = UDim2.fromOffset(x, y),
-			Size = UDim2.fromOffset(68, 68),
+			Size = UDim2.fromOffset(size, size),
 			BackgroundColor3 = Theme.Ink,
 			BackgroundTransparency = 0.35,
 			Font = Theme.Bold,
@@ -1859,7 +4108,7 @@ local function buildTouchButtons(gui)
 			TextColor3 = Theme.Text,
 			Text = label,
 			Parent = holder,
-		}, { Theme.corner(34), Theme.make("UIStroke", {
+		}, { Theme.corner(size / 2), Theme.make("UIStroke", {
 			ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = Theme.Muted, Thickness = 1.5,
 		}) })
 		button.InputBegan:Connect(function(input)
@@ -1872,9 +4121,13 @@ local function buildTouchButtons(gui)
 				InputController.release(name)
 			end
 		end)
+		return button
 	end
 	round("Dash", "DASH", 110, 140)
-	round("Sprint", "SPRINT", 130, 58)
+	round("Sprint", "SPRINT", 126, 58)
+	round("Heavy", "HEAVY", 32, 140)
+	round("Block", "BLOCK", 48, 58)
+	local attack = round("Light", "ATTACK", 204, 40, 88)
 
 	local function update()
 		holder.Visible = UserInputService.PreferredInput == Enum.PreferredInput.Touch
@@ -1882,6 +4135,7 @@ local function buildTouchButtons(gui)
 		local view = workspace.CurrentCamera.ViewportSize
 		local tablet = math.min(view.X, view.Y) > 500
 		holder.Position = UDim2.new(1, tablet and -80 or 0, 1, 0)
+		attack.Position = UDim2.fromOffset(204, tablet and -80 or 40)
 	end
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(update)
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(update)
@@ -1921,11 +4175,11 @@ function HUD.new()
 		Text = "",
 		Parent = vitals,
 	})
-	local function bar(name, y, height)
+	local function bar(name, x, y, width, height)
 		local back = Theme.make("Frame", {
 			Name = name,
-			Position = UDim2.fromOffset(0, y),
-			Size = UDim2.fromOffset(BAR_WIDTH, height),
+			Position = UDim2.fromOffset(x, y),
+			Size = UDim2.fromOffset(width, height),
 			BackgroundColor3 = Theme.Ink,
 			BackgroundTransparency = 0.25,
 			Parent = vitals,
@@ -1936,8 +4190,59 @@ function HUD.new()
 			Parent = back,
 		}, { Theme.corner(4) })
 	end
-	local healthFill = bar("Health", 30, 22)
-	local dashFill = bar("Dash", 58, 7)
+	local HALF = BAR_WIDTH / 2 - 3
+	local healthFill = bar("Health", 0, 30, BAR_WIDTH, 22)
+	local guardFill = bar("Guard", 0, 56, BAR_WIDTH, 6)
+	guardFill.BackgroundColor3 = Theme.Text
+	local dashFill = bar("Dash", 0, 67, HALF, 7)
+	local heavyFill = bar("Heavy", HALF + 6, 67, HALF, 7)
+	local function charge(fill, amount)
+		fill.Size = UDim2.fromScale(amount, 1)
+		fill.BackgroundTransparency = amount >= 1 and 0 or 0.5
+	end
+
+	-- Right side: combo counter
+	local combo = Theme.fit(Theme.make("Frame", {
+		Name = "Combo",
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -40, 0.42, 0),
+		Size = UDim2.fromOffset(220, 90),
+		BackgroundTransparency = 1,
+		Visible = false,
+		Parent = gui,
+	}), MIN_SCALE)
+	local comboCount = Theme.text({
+		Name = "Count",
+		Size = UDim2.fromOffset(220, 54),
+		Font = Theme.Display,
+		TextSize = 48,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextStrokeTransparency = 0.4,
+		Text = "",
+		Parent = combo,
+	})
+	local comboDamage = Theme.text({
+		Name = "Damage",
+		Position = UDim2.fromOffset(0, 56),
+		Size = UDim2.fromOffset(220, 24),
+		Font = Theme.Bold,
+		TextSize = 18,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextStrokeTransparency = 0.5,
+		Text = "",
+		Parent = combo,
+	})
+	local hits, total, lastHit = 0, 0, 0
+	CombatController.HitLanded:Connect(function(damage)
+		if os.clock() - lastHit > COMBO_TIME then
+			hits, total = 0, 0
+		end
+		hits += 1
+		total += damage
+		lastHit = os.clock()
+		comboCount.Text = hits == 1 and "1 HIT" or ("%d HITS"):format(hits)
+		comboDamage.Text = ("%d damage"):format(math.floor(total + 0.5))
+	end)
 
 	-- Top right: menus
 	local menus = Theme.fit(Theme.make("Frame", {
@@ -1967,12 +4272,12 @@ function HUD.new()
 			Name = "Controls",
 			AnchorPoint = Vector2.new(0, 1),
 			Position = UDim2.new(0, 20, 1, -20),
-			Size = UDim2.fromOffset(260, 66),
+			Size = UDim2.fromOffset(330, 150),
 			TextSize = 14,
 			TextYAlignment = Enum.TextYAlignment.Bottom,
 			TextStrokeTransparency = 0.6,
 			LineHeight = 1.25,
-			Text = "Shift: sprint\nQ: dash (also in the air)\nSpace twice: double jump",
+			Text = "Click: attack (hold for the full combo)\nHold Space on the last hit: launch them up\nR: heavy attack\nF: block (just in time for a perfect block)\nQ: dash, also dodges\nShift: sprint   Space twice: double jump",
 			Parent = gui,
 		}))
 	end
@@ -2006,6 +4311,8 @@ function HUD.new()
 			nameLabel.TextColor3 = def.GlowColor
 			healthFill.BackgroundColor3 = def.AuraColor
 			dashFill.BackgroundColor3 = def.GlowColor
+			heavyFill.BackgroundColor3 = def.GlowColor
+			comboCount.TextColor3 = def.GlowColor
 		end
 	end
 	player:GetAttributeChangedSignal("CharacterId"):Connect(onCharacterChanged)
@@ -2022,9 +4329,10 @@ function HUD.new()
 		shownHealth += (math.clamp(health / maxHealth, 0, 1) - shownHealth) * math.min(1, dt * 12)
 		healthFill.Size = UDim2.fromScale(shownHealth, 1)
 		healthText.Text = ("%d / %d"):format(math.ceil(health), maxHealth)
-		local charge = MovementController.dashCharge()
-		dashFill.Size = UDim2.fromScale(charge, 1)
-		dashFill.BackgroundTransparency = charge >= 1 and 0 or 0.5
+		guardFill.Size = UDim2.fromScale(player.Character and player.Character:GetAttribute("Guard") or 1, 1)
+		charge(dashFill, MovementController.dashCharge())
+		charge(heavyFill, CombatController.heavyCharge())
+		combo.Visible = os.clock() - lastHit < COMBO_TIME
 
 		death.Visible = player:GetAttribute("SpawnState") == "Dead"
 		if death.Visible then

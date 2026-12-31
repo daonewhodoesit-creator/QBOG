@@ -1,8 +1,11 @@
 -- ServerScriptService.QuaternityServer.Services.WorldService (ModuleScript)
 -- Owns the map: makes sure one exists and hands out spawn points.
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Characters = require(ReplicatedStorage.Quaternity.Characters)
 local WorldBuilder = require(script.Parent.Parent.WorldBuilder)
 
 local WorldService = {}
@@ -34,6 +37,16 @@ function WorldService.init()
 		end
 	end
 	assert(#spawnPoints > 0, "QuaternityWorld.SpawnPoints needs at least one SpawnLocation")
+
+	-- Clients surround every tagged gem with that character's energy
+	for _, def in ipairs(Characters.list()) do
+		local shrine = world:FindFirstChild(def.Id .. "Shrine")
+		local gem = shrine and shrine:FindFirstChild("Core")
+		if gem then
+			gem:SetAttribute("CharacterId", def.Id)
+			CollectionService:AddTag(gem, "Gem")
+		end
+	end
 
 	-- Players in the menu have no character, so stream the plaza to them instead.
 	local function focusOnPlaza(player)

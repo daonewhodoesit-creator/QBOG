@@ -11,15 +11,18 @@ local Quaternity = ReplicatedStorage:WaitForChild("Quaternity")
 local GameConfig = require(Quaternity:WaitForChild("GameConfig"))
 local Characters = require(Quaternity:WaitForChild("Characters"))
 local Network = require(Quaternity:WaitForChild("Network"))
+local Push = require(Quaternity:WaitForChild("Push"))
 local Signal = require(Quaternity:WaitForChild("Signal"))
 local Settings = require(script.Parent.Parent.Settings)
 local InputController = require(script.Parent.InputController)
 
 local MOVE = GameConfig.Movement
-local DASH_FORCE = 1e6 -- far more than a character's weight, so the dash speed is exact
 
 local MovementController = {
 	Moved = Signal.new(), -- (kind, strength 0-1): "Dash", "AirJump", "Land"
+	-- Set by CombatController every frame
+	locked = false, -- true while attacking or stunned: no dash or air jump
+	speedScale = 1,
 }
 
 local player = Players.LocalPlayer
@@ -56,7 +59,7 @@ local function dashDirection()
 end
 
 local function dash()
-	if not isAlive() or player:GetAttribute("SpawnState") ~= "Alive" then
+	if not isAlive() or MovementController.locked or player:GetAttribute("SpawnState") ~= "Alive" then
 		return
 	end
 	local stats = body.stats
@@ -70,21 +73,13 @@ local function dash()
 	end
 	body.dashReadyAt = now + stats.DashCooldown
 
-	local velocity = Instance.new("LinearVelocity")
-	velocity.Name = "Dash"
-	velocity.Attachment0 = body.attachment
-	velocity.RelativeTo = Enum.ActuatorRelativeTo.World
-	velocity.VectorVelocity = dashDirection() * stats.DashSpeed
-	velocity.ForceLimitsEnabled = true
-	velocity.ForceLimitMode = Enum.ForceLimitMode.PerAxis
 	-- Air dashes hold their height; ground dashes leave gravity alone so they follow slopes
-	velocity.MaxAxesForce = Vector3.new(DASH_FORCE, airborne and DASH_FORCE or 0, DASH_FORCE)
-	velocity.Parent = body.root
+	Push.apply(body.root, "Dash", dashDirection() * stats.DashSpeed, stats.DashTime, airborne)
+	body.dashingUntil = now + stats.DashTime
 
 	local current = body
 	task.delay(stats.DashTime, function()
-		velocity:Destroy()
-		if body == current and isAlive() then
+		if body == current and isAlive() and not current.root:FindFirstChild("Push") then
 			-- Come out of the dash at running speed instead of sliding on
 			local v = current.root.AssemblyLinearVelocity
 			local horizontal = Vector3.new(v.X, 0, v.Z)
@@ -105,7 +100,7 @@ local function onJumpRequest()
 	local now = os.clock()
 	local fresh = now - lastJumpRequest > MOVE.JumpRepeatGap
 	lastJumpRequest = now
-	if not fresh or not isAlive() or not isAirborne() or body.airJumps <= 0 then
+	if not fresh or not isAlive() or MovementController.locked or not isAirborne() or body.airJumps <= 0 then
 		return
 	end
 	body.airJumps -= 1
@@ -132,8 +127,9 @@ local function step(dt)
 	elseif body.speed > target then
 		body.speed = math.max(target, body.speed - MOVE.Deceleration * dt)
 	end
-	if math.abs(humanoid.WalkSpeed - body.speed) > 0.01 then
-		humanoid.WalkSpeed = body.speed
+	local speed = body.speed * MovementController.speedScale
+	if math.abs(humanoid.WalkSpeed - speed) > 0.01 then
+		humanoid.WalkSpeed = speed
 	end
 
 	if isAirborne() then
@@ -161,6 +157,10 @@ function MovementController.dashCharge()
 	return 1 - math.clamp((body.dashReadyAt - os.clock()) / body.stats.DashCooldown, 0, 1)
 end
 
+function MovementController.isDashing()
+	return body ~= nil and os.clock() < body.dashingUntil
+end
+
 function MovementController.isSprinting()
 	return sprinting
 end
@@ -176,18 +176,15 @@ local function onCharacter(character)
 	if not (humanoid and root and def) or player.Character ~= character then
 		return
 	end
-	local attachment = Instance.new("Attachment")
-	attachment.Name = "DashAttachment"
-	attachment.Parent = root
 	body = {
 		humanoid = humanoid,
 		root = root,
-		attachment = attachment,
 		stats = def.Movement,
 		speed = def.Movement.WalkSpeed,
 		airJumps = def.Movement.AirJumps,
 		airDashes = def.Movement.AirDashes,
 		dashReadyAt = 0,
+		dashingUntil = 0,
 		airborne = false,
 		fallSpeed = 0,
 	}

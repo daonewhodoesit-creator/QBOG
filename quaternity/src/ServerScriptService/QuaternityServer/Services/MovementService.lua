@@ -11,6 +11,7 @@ local Quaternity = ReplicatedStorage.Quaternity
 local GameConfig = require(Quaternity.GameConfig)
 local Characters = require(Quaternity.Characters)
 local Network = require(Quaternity.Network)
+local Signal = require(Quaternity.Signal)
 local RateLimiter = require(script.Parent.Parent.RateLimiter)
 local SessionService = require(script.Parent.SessionService)
 
@@ -18,7 +19,9 @@ local MOVE = GameConfig.Movement
 local CHECK = GameConfig.AntiCheat
 local BODY_BOX = Vector3.new(6, 9, 6)
 
-local MovementService = {}
+local MovementService = {
+	Dashed = Signal.new(), -- (session) an approved dash
+}
 local limiters = { Dash = RateLimiter.new(), AirJump = RateLimiter.new(), Land = RateLimiter.new() }
 local moveEffect
 
@@ -40,6 +43,7 @@ function MovementService.track(session, def, root)
 		budget = speed * CHECK.BurstSeconds,
 		maxRise = stats.JumpHeight * (1 + stats.AirJumps) + CHECK.RiseSlack,
 		lastCFrame = root.CFrame,
+		extraRise = 0,
 		groundCFrame = root.CFrame,
 		lastTime = os.clock(),
 		resumeAt = 0,
@@ -50,10 +54,27 @@ function MovementService.untrack(session)
 	session.motion = nil
 end
 
--- Let a player travel extra studs. Dashes use it now; teleports and knockback will too.
+-- Let a player travel extra studs: dashes, lunges and knockback.
 function MovementService.allow(session, studs)
 	if session.motion then
 		session.motion.budget += studs
+	end
+end
+
+-- Let a player rise above their normal jump until they next touch the ground.
+function MovementService.allowRise(session, studs)
+	if session.motion then
+		session.motion.extraRise += studs
+	end
+end
+
+-- Move a player somewhere on purpose.
+function MovementService.teleport(session, cframe)
+	local motion = session.motion
+	if motion then
+		motion.root.CFrame = cframe
+		motion.lastCFrame = cframe
+		motion.resumeAt = os.clock() + CHECK.CorrectionGrace
 	end
 end
 
@@ -97,7 +118,8 @@ local function check(session, now)
 	end
 	if isSupported(motion.root.Parent, cframe.Position) then
 		motion.groundCFrame = cframe
-	elseif cframe.Y - motion.groundCFrame.Y > motion.maxRise then
+		motion.extraRise = 0
+	elseif cframe.Y - motion.groundCFrame.Y > motion.maxRise + motion.extraRise then
 		pullBack(session, motion, motion.groundCFrame, now)
 		return
 	end
@@ -125,6 +147,10 @@ local function onMoveAction(player, kind)
 	if not (limiter and session and session.state == "Alive" and session.motion) then
 		return
 	end
+	-- Set by CombatService while stunned or mid-attack; the slack allows for network jitter
+	if kind ~= "Land" and os.clock() < (session.lockedUntil or 0) - 0.15 then
+		return
+	end
 	local stats = Characters.get(session.characterId).Movement
 	local interval = MOVE.MinActionInterval[kind] or stats.DashCooldown * CHECK.DashCooldownTolerance
 	if not limiter:try(player, interval) then
@@ -132,6 +158,7 @@ local function onMoveAction(player, kind)
 	end
 	if kind == "Dash" then
 		MovementService.allow(session, stats.DashSpeed * stats.DashTime * CHECK.DashTolerance)
+		MovementService.Dashed:Fire(session)
 	end
 	broadcast(player, kind, session.motion.root.Position)
 end

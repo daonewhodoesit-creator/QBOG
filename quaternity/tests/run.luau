@@ -69,7 +69,7 @@ local function runFrames(seconds)
 	local r, h = root(me), me.Character.Humanoid
 	h.MoveDirection = Vector3.new(1, 0, 0)
 	Mock.step(seconds, function(dt)
-		local push = r:FindFirstChild("Dash")
+		local push = r:FindFirstChild("Push")
 		local v = push and push.VectorVelocity or h.MoveDirection * h.WalkSpeed
 		r.AssemblyLinearVelocity = v
 		r.CFrame += v * dt
@@ -120,7 +120,8 @@ test("picking Amani through the real UI spawns Amani", function()
 	eq(screen("HUD").Enabled, true)
 	eq(screen("HUD").Vitals.HealthText.Text, "90 / 90")
 	eq(tostring(Mock.workspace.CurrentCamera.CameraType), tostring(Enum.CameraType.Custom))
-	assert(root(me).AuraPoint:FindFirstChild("Aura"), "aura missing")
+	eq(#root(me).EnergyAura:GetChildren(), 50, "aura beams")
+	eq(#Mock.workspace.QuaternityWorld.JeremiahShrine.Core.EnergyAura:GetChildren(), 84, "gem beams")
 end)
 test("two players do not share a spawn pad", function()
 	eq((pick(other, "Kapri")), true)
@@ -168,7 +169,7 @@ test("dash respects its cooldown on both sides", function()
 	eq(#Mock.sentToClients, 1, "server broadcasts")
 	eq(Mock.sentToClients[1][1], other)
 	Mock.step(1)
-	assert(not root(me):FindFirstChild("Dash"), "dash force left behind")
+	assert(not root(me):FindFirstChild("Push"), "dash force left behind")
 end)
 test("junk movement requests are ignored", function()
 	Mock.sentToClients = {}
@@ -316,7 +317,13 @@ test("settings toggle and apply", function()
 	eq(screen("SettingsMenu").Enabled, true)
 	click(screen("SettingsMenu").Panel.LowEffects)
 	eq(settings.get("LowEffects"), true)
-	assert(root(me).AuraPoint.Aura.Rate < 10)
+	Mock.workspace.CurrentCamera.CFrame = root(me).CFrame
+	Mock.step(0.1)
+	local lit = 0
+	for _, beam in root(me).EnergyAura:GetChildren() do
+		lit += beam.Enabled and 1 or 0
+	end
+	eq(lit, 10, "low effects draws 2 bolts and no glow")
 	click(screen("SettingsMenu").Panel.ToggleSprint)
 	click(screen("SettingsMenu").Panel.Close)
 	eq(screen("HUD").Enabled, true)
@@ -326,6 +333,315 @@ test("settings toggle and apply", function()
 	eq(movement.isSprinting(), true)
 	key(Enum.KeyCode.LeftShift, true)
 	eq(movement.isSprinting(), false)
+end)
+
+----------------------------------------------------------------------
+-- Combat. Two fighters on open ground, driven through the server's own rules.
+----------------------------------------------------------------------
+local combat = Mock.require("server", Mock.server.Services.CombatService)
+local styles = Mock.require("server", Mock.game:GetService("ReplicatedStorage").Quaternity.Styles)
+local CFrame = roblox.CFrame
+local function fighter(style, position, facing)
+	local model = Players:CreateHumanoidModelFromDescriptionAsync()
+	model.Name = style
+	model:PivotTo(CFrame.lookAt(position, position + facing))
+	model.Parent = Mock.workspace
+	local f = combat.register(model, style, nil)
+	f.humanoid.Health, f.humanoid.MaxHealth = 200, 200
+	return f
+end
+-- a faces b from 5 studs away, far from the plaza
+local function duel(styleA, styleB, fn)
+	local a = fighter(styleA, Vector3.new(500, 5, 0), Vector3.new(0, 0, -1))
+	local b = fighter(styleB, Vector3.new(500, 5, -5), Vector3.new(0, 0, 1))
+	Mock.step(0.1)
+	local ok, err = pcall(fn, a, b)
+	for _, f in { a, b } do
+		combat.unregister(f.model)
+		f.model:Destroy()
+	end
+	if not ok then
+		error(err, 0)
+	end
+end
+local function lost(f)
+	return math.floor((200 - f.humanoid.Health) * 100 + 0.5) / 100
+end
+local function swing(f, kind, inAir, launch)
+	local ok = combat.attack(f, kind or "Light", inAir or false, launch or false)
+	Mock.step(0.02)
+	return ok
+end
+local IDS = { "Kapri", "Amani", "Khalil", "Jeremiah" }
+
+test("each full light chain lands every hit and stuns throughout", function()
+	for _, id in IDS do
+		duel(id, "Khalil", function(a, b)
+			local expected = 0
+			for i, move in styles.get(id).Light do
+				assert(swing(a), id .. " attack " .. i .. " refused")
+				Mock.step(move.Length - 0.02)
+				expected += move.Damage
+				-- Keep them in range: knockback isn't simulated, but Kapri's blink is
+				a.root.CFrame = CFrame.lookAt(Vector3.new(500, 5, 0), Vector3.new(500, 5, -5))
+				if i < #styles.get(id).Light then
+					eq(b.model:GetAttribute("Stunned"), true, id .. " combo dropped after hit " .. i)
+				end
+			end
+			eq(lost(b), expected, id)
+		end)
+	end
+end)
+test("attack spam is refused, and one early press is buffered", function()
+	duel("Jeremiah", "Khalil", function(a, b)
+		eq(swing(a), true)
+		eq(swing(a), false, "far too early")
+		Mock.step(0.25)
+		eq(swing(a), true, "buffered")
+		eq(swing(a), false, "second buffer")
+		Mock.step(0.45)
+		eq(lost(b), 12)
+	end)
+end)
+test("blocking stops damage from the front, not from behind", function()
+	duel("Amani", "Kapri", function(a, b)
+		combat.setBlocking(b, true)
+		Mock.step(0.5)
+		swing(a)
+		Mock.step(0.3)
+		eq(lost(b), 0.25, "chip")
+		eq(b.guard, 52.5)
+		b.root.CFrame = CFrame.lookAt(b.root.Position, b.root.Position + Vector3.new(0, 0, -1))
+		swing(a)
+		Mock.step(0.3)
+		eq(lost(b), 2.75, "from behind")
+	end)
+end)
+test("Jeremiah's force field covers his back", function()
+	duel("Amani", "Jeremiah", function(a, b)
+		b.root.CFrame = CFrame.lookAt(b.root.Position, b.root.Position + Vector3.new(0, 0, -1))
+		combat.setBlocking(b, true)
+		Mock.step(0.5)
+		swing(a)
+		Mock.step(0.3)
+		eq(lost(b), 0.25)
+	end)
+end)
+test("each character's perfect block does its own thing", function()
+	for _, id in IDS do
+		duel("Kapri", id, function(a, b)
+			b.humanoid.Health = 150
+			swing(a)
+			combat.setBlocking(b, true)
+			Mock.step(0.2)
+			eq(a.model:GetAttribute("Stunned"), true, id .. " attacker stunned")
+			eq(b.humanoid.Health, id == "Khalil" and 160 or 150, id .. " health")
+			local push = a.root:FindFirstChild("Push")
+			if id == "Kapri" then
+				assert(push and push.VectorVelocity.Y > 50, "not lifted")
+			elseif id == "Amani" then
+				assert(b.root.Position.Z > a.root.Position.Z, "not behind the attacker")
+			elseif id == "Jeremiah" then
+				assert(push and push.VectorVelocity.Z > 60, "not thrown back")
+			end
+		end)
+	end
+end)
+test("tapping block over and over is not a perfect block", function()
+	duel("Kapri", "Khalil", function(a, b)
+		combat.setBlocking(b, true)
+		Mock.step(0.1)
+		combat.setBlocking(b, false)
+		swing(a)
+		combat.setBlocking(b, true)
+		Mock.step(0.2)
+		assert(not a.model:GetAttribute("Stunned"))
+		eq(lost(b), 0.4)
+	end)
+end)
+test("guards run out, break, and come back", function()
+	duel("Amani", "Amani", function(a, b)
+		combat.setBlocking(b, true)
+		Mock.step(0.5)
+		b.guard = 2
+		swing(a)
+		Mock.step(0.15)
+		eq(b.model:GetAttribute("Blocking"), false)
+		eq(b.model:GetAttribute("Stunned"), true)
+		eq(lost(b), 2.5)
+		b.guard = 10
+		Mock.step(3.5)
+		assert(b.guard > 30, "regenerated to " .. b.guard)
+	end)
+	duel("Jeremiah", "Khalil", function(a, b)
+		combat.setBlocking(b, true)
+		Mock.step(0.5)
+		swing(a, "Heavy")
+		Mock.step(0.6)
+		eq(lost(b), 17, "Jeremiah's heavy goes through a block")
+	end)
+end)
+test("Jeremiah's heavy can't be flinched by light hits", function()
+	duel("Jeremiah", "Amani", function(a, b)
+		swing(a, "Heavy")
+		swing(b)
+		Mock.step(0.6)
+		eq(lost(a), 2.5)
+		eq(lost(b), 17)
+	end)
+	duel("Kapri", "Amani", function(a, b)
+		swing(a, "Heavy")
+		swing(b)
+		Mock.step(0.6)
+		eq(lost(b), 0, "but anyone else's is interrupted")
+	end)
+end)
+test("launcher, air chain and slam connect", function()
+	for _, id in IDS do
+		duel(id, "Khalil", function(a, b)
+			local style = styles.get(id)
+			for i = 1, #style.Light - 1 do
+				swing(a)
+				Mock.step(style.Light[i].Length - 0.02)
+			end
+			swing(a, "Light", false, true)
+			Mock.step(style.Launcher.Hits[1])
+			assert(a.root.Push.VectorVelocity.Y > 40 and b.root.Push.VectorVelocity.Y > 40, id .. " launch")
+			Mock.step(style.Launcher.Length - style.Launcher.Hits[1])
+			for i, move in style.Air do
+				eq(b.model:GetAttribute("Stunned"), true, id .. " air hit " .. i .. " too late")
+				swing(a, "Light", true)
+				Mock.step(move.Length - 0.02)
+			end
+			assert(b.protectedUntil > 0, id .. " slam gives wake-up protection")
+		end)
+	end
+end)
+test("nobody can be held in an endless combo", function()
+	duel("Amani", "Khalil", function(a, b)
+		for _, move in styles.get("Amani").Light do
+			swing(a)
+			Mock.step(move.Length - 0.02)
+		end
+		local before = lost(b)
+		swing(a)
+		Mock.step(0.15)
+		eq(lost(b), before)
+	end)
+end)
+test("walls, distance and death stop hits", function()
+	duel("Kapri", "Khalil", function(a, b)
+		Mock.wall = function()
+			return {}
+		end
+		swing(a)
+		Mock.step(0.4)
+		Mock.wall = function()
+			return nil
+		end
+		eq(lost(b), 0, "through a wall")
+		b.root.CFrame += Vector3.new(0, 0, -30)
+		Mock.step(0.6)
+		swing(a)
+		Mock.step(0.4)
+		eq(lost(b), 0, "out of range")
+		a.humanoid.Health = 0
+		eq(swing(a), false, "dead men don't swing")
+	end)
+end)
+test("heavies have a cooldown", function()
+	duel("Khalil", "Kapri", function(a)
+		eq(swing(a, "Heavy"), true)
+		Mock.step(1)
+		eq(swing(a, "Heavy"), false)
+		Mock.step(4)
+		eq(swing(a, "Heavy"), true)
+	end)
+end)
+test("the client's chain matches the server's, with no corrections", function()
+	local enemy = fighter("Khalil", Vector3.new(500, 5, -5), Vector3.new(0, 0, 1))
+	Mock.step(6)
+	for _, id in IDS do
+		if me:GetAttribute("CharacterId") ~= id then
+			Mock.step(6)
+			assert(pick(me, id))
+		end
+		Mock.step(4)
+		local mover = Mock.require("server", Mock.server.Services.MovementService)
+		local session = Mock.require("server", Mock.server.Services.SessionService).get(me)
+		mover.teleport(session, CFrame.lookAt(Vector3.new(500, 5, 0), Vector3.new(500, 5, -5)))
+		Mock.workspace.CurrentCamera.CFrame = root(me).CFrame
+		enemy.humanoid.Health = 200
+		enemy.protectedUntil = 0
+		Mock.warnings, Mock.sentToServer, Mock.sentToClients = {}, {}, {}
+		local style, time = styles.get(id), 0
+		for i = 1, #style.Light do
+			time += style.Light[i].Length
+		end
+		UIS.InputBegan:Fire({ KeyCode = "Unknown", UserInputType = Enum.UserInputType.MouseButton1 }, false)
+		Mock.step(time - 0.05, function(dt)
+			local push = root(me):FindFirstChild("Push")
+			if push then
+				root(me).CFrame += push.VectorVelocity * dt
+			end
+			enemy.root.CFrame = CFrame.new(500, 5, -5)
+		end)
+		UIS.InputEnded:Fire({ KeyCode = "Unknown", UserInputType = Enum.UserInputType.MouseButton1 }, false)
+		local lights = 0
+		for _, sent in Mock.sentToServer do
+			lights += sent[1] == "Light" and 1 or 0
+		end
+		eq(lights, #style.Light, id .. " attacks sent")
+		local damage = 0
+		for _, move in style.Light do
+			damage += move.Damage
+		end
+		eq(lost(enemy), damage, id .. " damage")
+		eq(#Mock.warnings, 0, id .. " corrections")
+		Mock.step(2)
+	end
+	combat.unregister(enemy.model)
+	enemy.model:Destroy()
+end)
+test("junk combat requests are ignored", function()
+	Mock.sentToClients = {}
+	local remote = remotes.CombatAction.OnServerEvent
+	for _, bad in { "Nuke", 1, {}, true } do
+		remote:Fire(me, bad, bad, bad)
+	end
+	remote:Fire(me)
+	remote:Fire(me, "Block", "yes")
+	eq(me.Character:GetAttribute("Blocking"), false)
+	eq(#Mock.sentToClients, 0)
+end)
+test("block, menus and dash work together on the client", function()
+	Mock.step(1)
+	key(Enum.KeyCode.F, true)
+	Mock.step(0.1)
+	eq(me.Character:GetAttribute("Blocking"), true)
+	assert(Mock.workspace.QuaternityEffects:FindFirstChild("Shield"), "shield missing")
+	key(Enum.KeyCode.Q, true)
+	Mock.step(0.05)
+	eq(me.Character:GetAttribute("Blocking"), false, "dashing drops the block")
+	Mock.step(1.5)
+	eq(me.Character:GetAttribute("Blocking"), true, "and it comes back while held")
+	key(Enum.KeyCode.N, true)
+	Mock.step(0.1)
+	eq(me.Character:GetAttribute("Blocking"), false, "opening a menu lets go")
+	Mock.sentToServer = {}
+	key(Enum.KeyCode.R, true)
+	Mock.step(0.1)
+	eq(#Mock.sentToServer, 0, "no attacks from a menu")
+	key(Enum.KeyCode.N, true)
+	key(Enum.KeyCode.F, false)
+end)
+test("dummies exist, take damage and come back", function()
+	local dummy = Mock.workspace:FindFirstChild("Training Dummy")
+	assert(dummy and Mock.workspace:FindFirstChild("Blocking Dummy") and Mock.workspace:FindFirstChild("Sparring Dummy"))
+	dummy.Humanoid:TakeDamage(500)
+	Mock.step(4)
+	local again = Mock.workspace:FindFirstChild("Training Dummy")
+	assert(again and again ~= dummy and again.Humanoid.Health == 200)
 end)
 
 local dumpFlag = table.find(process.args, "--dump-ui") -- writes the UI tree as JSON, for previews

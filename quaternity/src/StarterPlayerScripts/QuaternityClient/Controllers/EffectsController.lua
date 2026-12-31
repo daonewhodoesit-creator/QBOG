@@ -1,7 +1,8 @@
 -- StarterPlayerScripts.QuaternityClient.Controllers.EffectsController (ModuleScript)
--- Draws every player's aura, speed trail and movement bursts on this client.
+-- Draws every fighter's and gem's lightning aura, speed trails and movement bursts.
 -- Only built-in Roblox particle textures are used, so nothing needs uploading.
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -10,11 +11,11 @@ local Quaternity = ReplicatedStorage:WaitForChild("Quaternity")
 local Characters = require(Quaternity:WaitForChild("Characters"))
 local Network = require(Quaternity:WaitForChild("Network"))
 local Settings = require(script.Parent.Parent.Settings)
+local EnergyAura = require(script.Parent.Parent.Effects.EnergyAura)
 local MovementController = require(script.Parent.MovementController)
 
 local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
-local AURA_RATE = 24
 local BURSTS = {
 	Dash = { spark = 18, smoke = 6 },
 	AirJump = { spark = 12, smoke = 4 },
@@ -22,7 +23,8 @@ local BURSTS = {
 }
 
 local EffectsController = {}
-local rigs = {} -- player -> { root, def, aura, trail, spark, smoke }
+local rigs = {} -- player -> { root, def, trail, spark, smoke }
+local auras = {} -- part -> EnergyAura
 
 local function attachment(root, name, y)
 	local a = Instance.new("Attachment")
@@ -44,10 +46,6 @@ local function emitter(parent, texture, def, props)
 	return e
 end
 
-local function auraRate()
-	return Settings.get("LowEffects") and AURA_RATE * 0.3 or AURA_RATE
-end
-
 local function buildRig(player, character)
 	rigs[player] = nil
 	local root = character:WaitForChild("HumanoidRootPart", 10)
@@ -56,24 +54,7 @@ local function buildRig(player, character)
 		return
 	end
 
-	-- Rises from the feet so it wraps the whole body
-	local aura = emitter(attachment(root, "AuraPoint", -2.6), SMOKE, def, {
-		Rate = auraRate(),
-		Lifetime = NumberRange.new(0.7, 1.2),
-		Speed = NumberRange.new(4, 6),
-		SpreadAngle = Vector2.new(22, 22),
-		RotSpeed = NumberRange.new(-90, 90),
-		Rotation = NumberRange.new(0, 360),
-		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(1, 3) }),
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.25, 0.78),
-			NumberSequenceKeypoint.new(1, 1),
-		}),
-		LightEmission = 0.4,
-		LockedToPart = true,
-	})
-	aura.Name = "Aura"
+	auras[root] = EnergyAura.new(root, def.AuraColor, def.GlowColor, EnergyAura.FIGHTER)
 
 	local light = Instance.new("PointLight")
 	light.Name = "AuraLight"
@@ -99,7 +80,6 @@ local function buildRig(player, character)
 	rigs[player] = {
 		root = root,
 		def = def,
-		aura = aura,
 		trail = trail,
 		spark = emitter(feet, SPARK, def, {
 			Lifetime = NumberRange.new(0.25, 0.5),
@@ -127,6 +107,25 @@ function EffectsController.burst(player, kind)
 		local scale = Settings.get("LowEffects") and 0.35 or 1
 		rig.spark:Emit(math.ceil(counts.spark * scale))
 		rig.smoke:Emit(math.ceil(counts.smoke * scale))
+	end
+end
+
+local function updateAuras(dt)
+	local low, calm = Settings.get("LowEffects"), not Settings.get("Flashes")
+	for part, aura in pairs(auras) do
+		if part.Parent then
+			aura:update(dt, low, calm)
+		else
+			auras[part] = nil
+		end
+	end
+end
+
+-- Shrine gems carry a "Gem" tag and a CharacterId (WorldService sets them)
+local function watchGem(gem)
+	local def = Characters.get(gem:GetAttribute("CharacterId"))
+	if def and not auras[gem] then
+		auras[gem] = EnergyAura.new(gem, def.AuraColor, def.GlowColor, EnergyAura.GEM)
 	end
 end
 
@@ -160,19 +159,20 @@ function EffectsController.start()
 		watchPlayer(player)
 	end
 
-	RunService.Heartbeat:Connect(updateTrails)
+	CollectionService:GetInstanceAddedSignal("Gem"):Connect(watchGem)
+	for _, gem in ipairs(CollectionService:GetTagged("Gem")) do
+		watchGem(gem)
+	end
+
+	RunService.Heartbeat:Connect(function(dt)
+		updateTrails()
+		updateAuras(dt)
+	end)
 	MovementController.Moved:Connect(function(kind)
 		EffectsController.burst(Players.LocalPlayer, kind)
 	end)
 	Network.get("MoveEffect").OnClientEvent:Connect(function(kind, player)
 		EffectsController.burst(player, kind)
-	end)
-	Settings.Changed:Connect(function(key)
-		if key == "LowEffects" then
-			for _, rig in pairs(rigs) do
-				rig.aura.Rate = auraRate()
-			end
-		end
 	end)
 end
 

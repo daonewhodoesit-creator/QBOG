@@ -1,0 +1,445 @@
+-- StarterPlayerScripts.QuaternityClient.Controllers.CombatController (ModuleScript)
+-- The local player's fighting, plus everything they see and hear when anyone
+-- fights. Attacks start here immediately so they feel instant; the server works
+-- out separately whether they were allowed and who they hit (CombatService).
+
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local Quaternity = ReplicatedStorage:WaitForChild("Quaternity")
+local CONFIG = require(Quaternity:WaitForChild("CombatConfig"))
+local Characters = require(Quaternity:WaitForChild("Characters"))
+local Network = require(Quaternity:WaitForChild("Network"))
+local Push = require(Quaternity:WaitForChild("Push"))
+local Signal = require(Quaternity:WaitForChild("Signal"))
+local Styles = require(Quaternity:WaitForChild("Styles"))
+local CombatEffects = require(script.Parent.Parent.Effects.CombatEffects)
+local Sounds = require(script.Parent.Parent.Effects.Sounds)
+local AnimationController = require(script.Parent.AnimationController)
+local CameraController = require(script.Parent.CameraController)
+local InputController = require(script.Parent.InputController)
+local MovementController = require(script.Parent.MovementController)
+
+local CombatController = {
+	HitLanded = Signal.new(), -- (damage) the local player hit someone
+}
+
+local LOCK_RANGE = 10 -- extra studs beyond a move's reach that it will turn towards someone
+local LOCK_CONE = 0.35 -- how far off your aim a target can be (dot product)
+local STOP_DISTANCE = 4 -- lunges end this far from the target
+local ATTACK_SPEED = 0.3 -- share of walking speed while attacking
+local JUMP_MEMORY = 0.25 -- holding jump counts for a launcher this long after the last jump signal
+
+local player = Players.LocalPlayer
+local combatAction
+
+local body = nil -- the local fighter; replaced on every spawn
+local held = { Light = false, Block = false }
+local queued = nil -- { kind, untilTime }
+local lastJumpSignal = -1
+local looks = {} -- model -> { trails, shield }, for every fighter
+
+local function flat(v)
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+local function isActive()
+	return body ~= nil and body.humanoid.Health > 0 and body.root.Parent ~= nil and player:GetAttribute("SpawnState") == "Alive"
+end
+
+local function isStunned()
+	return body.model:GetAttribute("Stunned") == true
+end
+
+local function colorsOf(model)
+	local def = Characters.get(model:GetAttribute("Style"))
+	if def then
+		return def.AuraColor, def.GlowColor
+	end
+	return Color3.new(1, 1, 1), Color3.new(1, 1, 1)
+end
+
+----------------------------------------------------------------------
+-- Aiming
+----------------------------------------------------------------------
+-- Where the player means to attack: the way they're steering, or where they look
+local function aimDirection()
+	local direction = flat(body.humanoid.MoveDirection)
+	if direction.Magnitude < 0.1 then
+		direction = flat(workspace.CurrentCamera.CFrame.LookVector)
+	end
+	return direction.Magnitude > 0.01 and direction.Unit or flat(body.root.CFrame.LookVector)
+end
+
+local function findTarget(aim, range)
+	local best, bestScore
+	for _, model in ipairs(CollectionService:GetTagged("Fighter")) do
+		local root = model:FindFirstChild("HumanoidRootPart")
+		local humanoid = model:FindFirstChildOfClass("Humanoid")
+		if model ~= body.model and root and humanoid and humanoid.Health > 0 then
+			local offset = root.Position - body.root.Position
+			local distance = offset.Magnitude
+			local facing = distance > 0.5 and flat(offset).Unit:Dot(aim) or 1
+			if distance <= range and (facing >= LOCK_CONE or distance < 4) then
+				local score = distance - facing * 6
+				if not best or score < bestScore then
+					best, bestScore = root, score
+				end
+			end
+		end
+	end
+	return best
+end
+
+----------------------------------------------------------------------
+-- Attacking
+----------------------------------------------------------------------
+local function wantsLauncher()
+	return os.clock() - lastJumpSignal < JUMP_MEMORY
+		or UserInputService:IsKeyDown(Enum.KeyCode.Space)
+		or UserInputService:IsGamepadButtonDown(Enum.UserInputType.Gamepad1, Enum.KeyCode.ButtonA)
+end
+
+local function lunge(move, target, inAir)
+	local speed, time = move.Step[1], move.Step[2]
+	local direction = flat(body.root.CFrame.LookVector)
+	if target then
+		local offset = target.Position - body.root.Position
+		if not inAir then
+			offset = flat(offset)
+		end
+		if not move.Passes then
+			time = math.min(time, math.max(0, offset.Magnitude - STOP_DISTANCE) / speed)
+		end
+		if offset.Magnitude > 0.5 then
+			direction = offset
+		end
+	end
+	if time > 0.015 and direction.Magnitude > 0.01 then
+		Push.apply(body.root, "Lunge", direction.Unit * speed, time, inAir)
+	end
+end
+
+local function swing(model, move)
+	AnimationController.swing(model, move)
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if root then
+		Sounds.play(move.Heavy and "HeavySwing" or "Swing", root.Position)
+	end
+	if move.Burst then
+		task.delay(move.Hits[1], function()
+			if root and root.Parent and AnimationController.currentMove(model) == move then
+				local color, glow = colorsOf(model)
+				CombatEffects.burst(move.Burst, root, move, color, glow)
+				Sounds.play("Burst", root.Position)
+			end
+		end)
+	end
+end
+
+local function startMove(kind)
+	local now = os.clock()
+	local inAir = body.humanoid.FloorMaterial == Enum.Material.Air
+	local launch = wantsLauncher()
+	local move
+	if kind == "Heavy" then
+		move = body.style.Heavy
+		body.heavyReadyAt = now + move.Cooldown
+		body.chainIndex = 0
+	else
+		if now > body.chainUntil or body.chainInAir ~= inAir then
+			body.chainIndex = 0
+		end
+		move, body.chainIndex = Styles.nextLight(body.style, body.chainIndex, inAir, launch)
+		body.chainInAir = inAir
+		body.chainUntil = now + move.Length + CONFIG.ComboReset
+	end
+	body.busyUntil = now + move.Length
+	body.blockSent = false
+	AnimationController.predictBlock(body.model, false)
+	combatAction:FireServer(kind, inAir, launch)
+
+	local aim = aimDirection()
+	local target = findTarget(aim, (move.Radius or move.Range) + LOCK_RANGE)
+	local face = target and flat(target.Position - body.root.Position) or aim
+	if face.Magnitude > 0.1 then
+		body.root.CFrame = CFrame.lookAt(body.root.Position, body.root.Position + face)
+	end
+	if move.Step then
+		lunge(move, target, inAir)
+	end
+	swing(body.model, move)
+end
+
+local function tryAttack(kind)
+	if not isActive() or isStunned() or MovementController.isDashing() then
+		return false
+	end
+	local now = os.clock()
+	if now < body.busyUntil or (kind == "Heavy" and now < body.heavyReadyAt) then
+		return false
+	end
+	startMove(kind)
+	return true
+end
+
+----------------------------------------------------------------------
+-- Every frame
+----------------------------------------------------------------------
+-- Keeps asking until the server agrees, e.g. when block is held through a stun
+local function updateBlock(now, free)
+	local want = held.Block and free and not MovementController.isDashing()
+	local agreed = body.model:GetAttribute("Blocking") == true
+	if want ~= body.blockSent or (want and not agreed and now - body.blockSentAt > 0.4) then
+		body.blockSent = want
+		body.blockSentAt = now
+		combatAction:FireServer("Block", want)
+		AnimationController.predictBlock(body.model, want)
+	end
+end
+
+local function step()
+	if not isActive() then
+		MovementController.locked = false
+		MovementController.speedScale = 1
+		return
+	end
+	local now = os.clock()
+	local stunned = isStunned()
+	if stunned then
+		body.busyUntil = now
+		body.chainIndex = 0
+	end
+
+	if queued and now > queued[2] then
+		queued = nil
+	end
+	if queued and tryAttack(queued[1]) then
+		queued = nil
+	elseif held.Light and not held.Block then
+		tryAttack("Light")
+	end
+
+	local attacking = now < body.busyUntil
+	updateBlock(now, not stunned and not attacking)
+
+	MovementController.locked = stunned or attacking
+	MovementController.speedScale = stunned and 0 or attacking and ATTACK_SPEED or body.blockSent and CONFIG.BlockSpeed or 1
+	body.humanoid.AutoRotate = not (stunned or attacking)
+	-- Holding jump means "launcher" during a chain, so it mustn't also jump
+	local canJump = not (stunned or body.blockSent or now < body.busyUntil + 0.1)
+	if canJump ~= body.canJump then
+		body.canJump = canJump
+		body.humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, canJump)
+	end
+end
+
+-- Trails and shields for every fighter in view
+local function updateLooks()
+	for model, look in pairs(looks) do
+		local color, glow = colorsOf(model)
+		if not look.trails and model:FindFirstChild("RightHand") and model:FindFirstChild("LeftFoot") then
+			look.trails = CombatEffects.addTrails(model, color, glow)
+		end
+		local swinging = AnimationController.currentMove(model) ~= nil
+		if look.trails and look.swinging ~= swinging then
+			look.swinging = swinging
+			for _, trail in ipairs(look.trails) do
+				trail.Enabled = swinging
+			end
+		end
+		local blocking = model:GetAttribute("Blocking") == true
+		if body and model == body.model then
+			blocking = body.blockSent
+		end
+		if blocking and not look.shield then
+			local style = Styles.get(model:GetAttribute("Style"))
+			look.shield = style and CombatEffects.addShield(model, style.Block.AllAround, color)
+		elseif not blocking and look.shield then
+			look.shield:Destroy()
+			look.shield = nil
+		end
+	end
+end
+
+----------------------------------------------------------------------
+-- What the server reports
+----------------------------------------------------------------------
+local onEvent = {}
+
+function onEvent.Swing(model, moveId)
+	local move = Styles.move(moveId)
+	if model and move then
+		swing(model, move)
+	end
+end
+
+function onEvent.Push(velocity, duration, controlHeight)
+	if isActive() then
+		Push.apply(body.root, "Knockback", velocity, duration, controlHeight)
+	end
+end
+
+function onEvent.Blink(model)
+	local root = model and model:FindFirstChild("HumanoidRootPart")
+	if root then
+		local color, glow = colorsOf(model)
+		CombatEffects.blink(root.Position, color, glow)
+		Sounds.play("Blink", root.Position)
+	end
+end
+
+function onEvent.Hit(attacker, victim, moveId, result, damage)
+	local move = Styles.move(moveId)
+	local root = victim and victim:FindFirstChild("HumanoidRootPart")
+	local attackerRoot = attacker and attacker:FindFirstChild("HumanoidRootPart")
+	if not (move and root and attackerRoot) then
+		return -- too far away to be loaded on this device
+	end
+	local mine = body ~= nil and (attacker == body.model or victim == body.model)
+	local onMe = body ~= nil and victim == body.model
+	local toward = attackerRoot.Position - root.Position
+	local point = root.Position + (toward.Magnitude > 0.1 and toward.Unit or Vector3.zero) * 1.2 + Vector3.new(0, 0.8, 0)
+	local color, glow = colorsOf(attacker)
+	local victimColor, victimGlow = colorsOf(victim)
+
+	if result == "Hit" then
+		local current = AnimationController.currentMove(victim)
+		local armored = current and current.Armor and not move.Heavy
+		if not armored then
+			local thrown = move.Launch or move.Suspend or move.Slam or move.KnockDown
+			AnimationController.react(victim, thrown and "Launched" or "Hurt", thrown and move.Stun or math.min(move.Stun, 0.35))
+		end
+		CombatEffects.hit(victim, point, color, glow, move.Heavy)
+		Sounds.play(move.Heavy and "HeavyHit" or "Hit", point)
+		AnimationController.hitStop(attacker)
+		AnimationController.hitStop(victim)
+	elseif result == "Blocked" then
+		CombatEffects.block(point, victimGlow)
+		Sounds.play("Block", point)
+	elseif result == "Perfect" then
+		AnimationController.react(attacker, "Broken", CONFIG.PerfectBlockStun)
+		CombatEffects.perfect(victim, point, victimColor, victimGlow)
+		Sounds.play("Perfect", point)
+	elseif result == "GuardBreak" then
+		AnimationController.react(victim, "Broken", CONFIG.GuardBreakStun)
+		CombatEffects.guardBreak(victim, point, victimGlow)
+		Sounds.play("GuardBreak", point)
+	elseif result == "Dodged" then
+		Sounds.play("Dodge", point)
+	end
+
+	if mine then
+		if damage >= 1 then
+			CombatEffects.number(root.Position, tostring(math.floor(damage * 10 + 0.5) / 10),
+				onMe and Color3.fromRGB(255, 95, 95) or glow, move.Heavy and 34 or 24)
+		end
+		local words = { Perfect = "PERFECT BLOCK", GuardBreak = "GUARD BREAK", Dodged = "DODGED" }
+		if words[result] then
+			CombatEffects.number(root.Position + Vector3.new(0, 1.5, 0), words[result], victimGlow, 22)
+		end
+		if result ~= "Dodged" then
+			CameraController.shake((move.Heavy or result == "Perfect" or result == "GuardBreak") and 0.55 or 0.25)
+		end
+		if not onMe and (result == "Hit" or result == "GuardBreak") then
+			CombatController.HitLanded:Fire(damage)
+		end
+	end
+end
+
+----------------------------------------------------------------------
+-- For the HUD
+----------------------------------------------------------------------
+-- 0 = just used, 1 = ready
+function CombatController.heavyCharge()
+	if not body then
+		return 1
+	end
+	return 1 - math.clamp((body.heavyReadyAt - os.clock()) / body.style.Heavy.Cooldown, 0, 1)
+end
+
+----------------------------------------------------------------------
+-- Setup
+----------------------------------------------------------------------
+local function onCharacter(character)
+	body = nil
+	queued = nil
+	local humanoid = character:WaitForChild("Humanoid", 10)
+	local root = character:WaitForChild("HumanoidRootPart", 10)
+	local style = Styles.get(player:GetAttribute("CharacterId"))
+	if not (humanoid and root and style) or player.Character ~= character then
+		return
+	end
+	body = {
+		model = character,
+		humanoid = humanoid,
+		root = root,
+		style = style,
+		chainIndex = 0,
+		chainUntil = 0,
+		chainInAir = false,
+		busyUntil = 0,
+		heavyReadyAt = 0,
+		blockSent = false,
+		blockSentAt = 0,
+		canJump = true,
+	}
+end
+
+local function watchFighter(model)
+	looks[model] = looks[model] or {}
+end
+
+function CombatController.start()
+	combatAction = Network.get("CombatAction")
+	Network.get("CombatEvent").OnClientEvent:Connect(function(kind, ...)
+		if onEvent[kind] then
+			onEvent[kind](...)
+		end
+	end)
+
+	InputController.Pressed:Connect(function(action)
+		if action == "Light" or action == "Heavy" then
+			if not tryAttack(action) then
+				queued = { action, os.clock() + CONFIG.BufferTime }
+			end
+		end
+		if held[action] ~= nil then
+			held[action] = true
+		end
+	end)
+	InputController.Released:Connect(function(action)
+		if held[action] ~= nil then
+			held[action] = false
+		end
+	end)
+	UserInputService.JumpRequest:Connect(function()
+		lastJumpSignal = os.clock()
+	end)
+
+	CollectionService:GetInstanceAddedSignal("Fighter"):Connect(watchFighter)
+	CollectionService:GetInstanceRemovedSignal("Fighter"):Connect(function(model)
+		local look = looks[model]
+		if look and look.shield then
+			look.shield:Destroy()
+		end
+		looks[model] = nil
+	end)
+	for _, model in ipairs(CollectionService:GetTagged("Fighter")) do
+		watchFighter(model)
+	end
+
+	RunService.Heartbeat:Connect(function()
+		step()
+		updateLooks()
+	end)
+	player.CharacterAdded:Connect(onCharacter)
+	if player.Character then
+		task.spawn(onCharacter, player.Character)
+	end
+end
+
+return CombatController

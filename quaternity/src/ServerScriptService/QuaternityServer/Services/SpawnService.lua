@@ -9,6 +9,7 @@ local Quaternity = ReplicatedStorage.Quaternity
 local GameConfig = require(Quaternity.GameConfig)
 local Characters = require(Quaternity.Characters)
 local SessionService = require(script.Parent.SessionService)
+local CombatService = require(script.Parent.CombatService)
 local MovementService = require(script.Parent.MovementService)
 local WorldService = require(script.Parent.WorldService)
 
@@ -51,6 +52,7 @@ local function onDied(session, character)
 		return
 	end
 	MovementService.untrack(session)
+	CombatService.unregister(character)
 	SessionService.setState(session, "Dead")
 	session.player:SetAttribute("RespawnAt", workspace:GetServerTimeNow() + GameConfig.Spawn.RespawnDelay)
 	task.delay(GameConfig.Spawn.RespawnDelay, function()
@@ -70,6 +72,9 @@ function SpawnService.spawn(session)
 	end
 	SessionService.setState(session, "Spawning")
 	MovementService.untrack(session)
+	if player.Character then
+		CombatService.unregister(player.Character)
+	end
 	player.RespawnLocation = WorldService.pickSpawn()
 
 	local character = loadCharacter(player, def.Id)
@@ -92,6 +97,7 @@ function SpawnService.spawn(session)
 	player.ReplicationFocus = nil -- stream the map around the character again
 	SessionService.setState(session, "Alive")
 	MovementService.track(session, def, root)
+	CombatService.register(character, def.Id, session)
 
 	humanoid.Died:Once(function()
 		onDied(session, character)

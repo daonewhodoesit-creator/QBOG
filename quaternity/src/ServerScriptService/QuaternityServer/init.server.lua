@@ -11,7 +11,7 @@ Players.CharacterAutoLoads = false
 local Quaternity = ReplicatedStorage:WaitForChild("Quaternity")
 require(Quaternity.Network).createRemotes()
 
-local START_ORDER = { "WorldService", "SessionService", "MovementService", "SpawnService", "CharacterService" }
+local START_ORDER = { "WorldService", "SessionService", "MovementService", "CombatService", "SpawnService", "CharacterService", "DummyService" }
 
 local services = {}
 for _, name in ipairs(START_ORDER) do

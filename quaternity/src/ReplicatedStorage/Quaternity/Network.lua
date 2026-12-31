@@ -9,6 +9,10 @@ local DEFINITIONS = {
 	SelectCharacter = "RemoteFunction",
 	-- client -> server (kind: "Dash" | "AirJump" | "Land")
 	MoveAction = "RemoteEvent",
+	-- client -> server ("Light" | "Heavy", inAir, launch) or ("Block", on)
+	CombatAction = "RemoteEvent",
+	-- server -> client ("Swing" | "Hit" | "Push" | "Blink", ...), see CombatController
+	CombatEvent = "RemoteEvent",
 	-- server -> client (kind, player). Cosmetic only, so it may be dropped under load.
 	MoveEffect = "UnreliableRemoteEvent",
 }
