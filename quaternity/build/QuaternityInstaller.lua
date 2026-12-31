@@ -461,7 +461,7 @@ function Push.apply(root, name, velocity, duration, controlHeight)
 	push.MaxAxesForce = Vector3.new(FORCE, controlHeight and FORCE or 0, FORCE)
 	push.Parent = root
 	task.delay(duration, function()
-		if name == "Knockback" and push.Parent then
+		if name ~= "Dash" and push.Parent then -- MovementController ends its own dashes
 			local v = root.AssemblyLinearVelocity -- slide to a stop instead of flying on
 			root.AssemblyLinearVelocity = Vector3.new(v.X * 0.35, v.Y, v.Z * 0.35)
 		end
@@ -955,6 +955,7 @@ add("ServerScriptService/QuaternityServer/Services", "CombatService", "ModuleScr
 -- dummies are both "fighters" and follow the same rules.
 
 local CollectionService = game:GetService("CollectionService")
+local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -987,6 +988,19 @@ end
 ----------------------------------------------------------------------
 -- Fighters
 ----------------------------------------------------------------------
+-- Fighters pass through each other, so rushes and pile-ups don't trip anyone.
+local function joinFighterGroup(model)
+	local function add(part)
+		if part:IsA("BasePart") then
+			part.CollisionGroup = "Fighters"
+		end
+	end
+	for _, part in ipairs(model:GetDescendants()) do
+		add(part)
+	end
+	model.DescendantAdded:Connect(add)
+end
+
 -- session is nil for dummies.
 function CombatService.register(model, styleId, session)
 	local fighter = {
@@ -1017,6 +1031,7 @@ function CombatService.register(model, styleId, session)
 		action = 0, -- goes up when an attack starts or is interrupted
 	}
 	fighters[model] = fighter
+	joinFighterGroup(model)
 	model:SetAttribute("Style", styleId)
 	model:SetAttribute("Guard", 1)
 	model:SetAttribute("Blocking", false)
@@ -1373,6 +1388,8 @@ local function onRequest(player, action, a, b)
 end
 
 function CombatService.start()
+	PhysicsService:RegisterCollisionGroup("Fighters")
+	PhysicsService:CollisionGroupSetCollidable("Fighters", "Fighters", false)
 	combatEvent = Network.get("CombatEvent")
 	Network.get("CombatAction").OnServerEvent:Connect(onRequest)
 	RunService.Heartbeat:Connect(update)
@@ -1419,6 +1436,8 @@ local function build(spec)
 	humanoid.Health = spec.health
 	humanoid.WalkSpeed = 12
 	humanoid.BreakJointsOnDeath = true
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false) -- the poses show knockdowns
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
 	model:PivotTo(CFrame.new(spec.position))
 	model.Parent = workspace
 	model.HumanoidRootPart:SetNetworkOwner(nil) -- the server moves it, never a nearby player
@@ -2707,6 +2726,9 @@ local function onCharacter(character)
 	if not (humanoid and root and style) or player.Character ~= character then
 		return
 	end
+	-- Roblox tripping people over would end a combo or a rush; the poses show knockdowns instead
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
 	body = {
 		model = character,
 		humanoid = humanoid,

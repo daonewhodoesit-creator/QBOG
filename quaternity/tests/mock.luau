@@ -84,7 +84,7 @@ local EVENTS = {
 	GuiObject = { "InputBegan", "InputEnded" },
 	RemoteEvent = { "OnServerEvent", "OnClientEvent" },
 	UnreliableRemoteEvent = { "OnServerEvent", "OnClientEvent" },
-	Instance = { "Destroying" },
+	Instance = { "Destroying", "DescendantAdded" },
 }
 -- Properties the API dump leaves out because they are never saved to files
 local EXTRA = {
@@ -247,6 +247,18 @@ function methods.GetNetworkPing()
 end
 
 function methods.SetStateEnabled() end
+function methods.RegisterCollisionGroup() end
+function methods.CollisionGroupSetCollidable() end
+function methods.GetDescendants(self)
+	local out = {}
+	for _, child in raw[self].children do
+		table.insert(out, child)
+		for _, deeper in child:GetDescendants() do
+			table.insert(out, deeper)
+		end
+	end
+	return out
+end
 function methods.SetNetworkOwner() end
 function methods.TakeDamage(self, amount)
 	self.Health = math.max(0, self.Health - amount)

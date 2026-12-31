@@ -28,6 +28,8 @@ local function build(spec)
 	humanoid.Health = spec.health
 	humanoid.WalkSpeed = 12
 	humanoid.BreakJointsOnDeath = true
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false) -- the poses show knockdowns
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
 	model:PivotTo(CFrame.new(spec.position))
 	model.Parent = workspace
 	model.HumanoidRootPart:SetNetworkOwner(nil) -- the server moves it, never a nearby player

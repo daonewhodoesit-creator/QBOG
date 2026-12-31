@@ -373,6 +373,9 @@ local function onCharacter(character)
 	if not (humanoid and root and style) or player.Character ~= character then
 		return
 	end
+	-- Roblox tripping people over would end a combo or a rush; the poses show knockdowns instead
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
 	body = {
 		model = character,
 		humanoid = humanoid,

@@ -4,6 +4,7 @@
 -- dummies are both "fighters" and follow the same rules.
 
 local CollectionService = game:GetService("CollectionService")
+local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -36,6 +37,19 @@ end
 ----------------------------------------------------------------------
 -- Fighters
 ----------------------------------------------------------------------
+-- Fighters pass through each other, so rushes and pile-ups don't trip anyone.
+local function joinFighterGroup(model)
+	local function add(part)
+		if part:IsA("BasePart") then
+			part.CollisionGroup = "Fighters"
+		end
+	end
+	for _, part in ipairs(model:GetDescendants()) do
+		add(part)
+	end
+	model.DescendantAdded:Connect(add)
+end
+
 -- session is nil for dummies.
 function CombatService.register(model, styleId, session)
 	local fighter = {
@@ -66,6 +80,7 @@ function CombatService.register(model, styleId, session)
 		action = 0, -- goes up when an attack starts or is interrupted
 	}
 	fighters[model] = fighter
+	joinFighterGroup(model)
 	model:SetAttribute("Style", styleId)
 	model:SetAttribute("Guard", 1)
 	model:SetAttribute("Blocking", false)
@@ -422,6 +437,8 @@ local function onRequest(player, action, a, b)
 end
 
 function CombatService.start()
+	PhysicsService:RegisterCollisionGroup("Fighters")
+	PhysicsService:CollisionGroupSetCollidable("Fighters", "Fighters", false)
 	combatEvent = Network.get("CombatEvent")
 	Network.get("CombatAction").OnServerEvent:Connect(onRequest)
 	RunService.Heartbeat:Connect(update)
