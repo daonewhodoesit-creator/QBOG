@@ -1,6 +1,6 @@
 -- ServerScriptService.QuaternityServer.Outfits (ModuleScript)
 -- Turns each character's Outfit (Quaternity.Characters) into a Roblox avatar.
--- The hair and clothes are public avatar items from the Roblox catalog, used by id.
+-- The faces, hair and clothes are public avatar items from the Roblox catalog, used by id.
 -- To replace a whole look, put a HumanoidDescription named after the character in
 -- ServerStorage.QuaternityOutfits.
 
@@ -31,6 +31,7 @@ function Outfits.describe(def)
 	for part, id in pairs(BODY) do
 		description[part] = id
 	end
+	description.Head = outfit.Head
 	description.HairAccessory = tostring(outfit.Hair)
 	description.HeightScale = outfit.Height
 	description.BodyTypeScale = 1

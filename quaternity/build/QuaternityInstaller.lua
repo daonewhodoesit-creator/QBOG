@@ -84,6 +84,7 @@ return {
 	Outfit = {
 		Skin = Color3.fromRGB(150, 98, 66),
 		Height = 1.05,
+		Head = 102358778242435,
 		Hair = 133633767344128,
 		Shirt = { Id = 74463922939837, Type = "Shirt" },
 		Pants = { Id = 139409489614951 },
@@ -121,6 +122,7 @@ return {
 	Outfit = {
 		Skin = Color3.fromRGB(120, 76, 52),
 		Height = 1.02,
+		Head = 96296240695607,
 		Hair = 6983893148,
 		Shirt = { Id = 9178097630, Type = "TShirt" },
 		Pants = { Id = 84553618120523 },
@@ -158,6 +160,7 @@ return {
 	Outfit = {
 		Skin = Color3.fromRGB(141, 92, 62),
 		Height = 1,
+		Head = 103108291787600,
 		Hair = 101855779402429,
 		Shirt = { Id = 80799301666486, Type = "Shirt" },
 		Pants = { Id = 108472550347919, Tint = Color3.fromRGB(245, 236, 220) },
@@ -195,6 +198,7 @@ return {
 	Outfit = {
 		Skin = Color3.fromRGB(112, 70, 48),
 		Height = 0.95,
+		Head = 84057525262855,
 		Hair = 84550084520428,
 		Shirt = { Id = 9112474888, Type = "TShirt", Tint = Color3.fromRGB(165, 80, 45) },
 		Pants = { Id = 77213819228565 },
@@ -799,7 +803,7 @@ return Hitbox
 add("ServerScriptService/QuaternityServer", "Outfits", "ModuleScript", [====[
 -- ServerScriptService.QuaternityServer.Outfits (ModuleScript)
 -- Turns each character's Outfit (Quaternity.Characters) into a Roblox avatar.
--- The hair and clothes are public avatar items from the Roblox catalog, used by id.
+-- The faces, hair and clothes are public avatar items from the Roblox catalog, used by id.
 -- To replace a whole look, put a HumanoidDescription named after the character in
 -- ServerStorage.QuaternityOutfits.
 
@@ -830,6 +834,7 @@ function Outfits.describe(def)
 	for part, id in pairs(BODY) do
 		description[part] = id
 	end
+	description.Head = outfit.Head
 	description.HairAccessory = tostring(outfit.Hair)
 	description.HeightScale = outfit.Height
 	description.BodyTypeScale = 1

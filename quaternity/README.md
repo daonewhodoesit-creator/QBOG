@@ -2,9 +2,17 @@
 
 Anime-inspired supernatural fighting game for Roblox, built around Kapri, Amani, Khalil and Jeremiah.
 
-**Status: Phase 1 (Foundation).** Working now: title screen, character select, spawning and respawning,
-sprint, double jump, ground and air dash, HUD, settings, touch and gamepad controls, movement anti-cheat.
-There is no combat yet; that is Phase 2.
+**Status: Phase 2 (Combat).** Working now:
+
+- Phase 1: title screen, character select, spawning and respawning, sprint, double jump, ground and air dash,
+  HUD, settings, touch and gamepad controls, movement anti-cheat.
+- Phase 2: a different fighting style for each character with light chains, launchers, air combos, slams and heavies;
+  blocking, perfect blocks and guard breaks; dodging; stun and knockback; animations, impact effects and sounds;
+  three training dummies in the middle of the plaza.
+- All four characters are dressed like the book cover, with lightning surging around them and the shrine gems.
+
+Not built yet: signature abilities (teleport, flight, souls, transformation) are Phase 3, then arenas, the open world,
+awakenings with saved progress, and polish.
 
 ## Try it (2 minutes)
 
@@ -20,6 +28,10 @@ Don't install it into **kapritest**: Kapri's test scripts also use Q and set wal
 |---|---|---|---|
 | Sprint | Shift (hold) | L3 | SPRINT (tap on/off) |
 | Dash, also in the air | Q | B | DASH |
+| Light attack | Click, or hold for the whole chain | X | ATTACK |
+| Launcher | Hold Space on the chain's last hit | Hold A | Tap jump on the last hit |
+| Heavy attack | R | Y | HEAVY |
+| Block | F (hold) | LB | BLOCK (hold) |
 | Double jump | Space twice | A twice | Jump twice |
 | Characters / Settings | M / N | Select / – | Buttons, top right |
 
@@ -30,8 +42,12 @@ Don't install it into **kapritest**: Kapri's test scripts also use Q and set wal
 - [ ] Amani builds up to a much higher speed than anyone else in the long lane.
 - [ ] The rising steps need a double jump, and the platforms at the top need a dash.
 - [ ] Settings > Reset Character shows the 3 second timer, then respawns the same character.
+- [ ] Holding click on the grey dummy lands the whole chain. Holding Space near the end launches it, and clicking on continues in the air.
+- [ ] The blue dummy blocks from every side. Enough hits, or Jeremiah's heavy, break its guard.
+- [ ] The red dummy fights back. Pressing F just before it hits gives a perfect block, different for each character.
+- [ ] With 2 players, hits, blocks and knockback look right on both screens.
 - [ ] With 2 players, each sees the other's aura, trail and dash burst.
-- [ ] In the Device Emulator with a phone selected, DASH and SPRINT sit clear of the jump button.
+- [ ] In the Device Emulator with a phone selected, ATTACK, HEAVY, BLOCK, DASH and SPRINT sit clear of the jump button.
 - [ ] The Output window has no red errors and no "moved too far" warnings during normal play.
 
 ## 1. Explorer hierarchy
@@ -48,23 +64,35 @@ ReplicatedStorage
    ├─ Network (ModuleScript)               the list of every remote
    ├─ Signal (ModuleScript)                events between modules
    ├─ Characters (ModuleScript)            character registry
-   │  └─ Kapri, Amani, Khalil, Jeremiah    one ModuleScript each
+   │  └─ Kapri, Amani, Khalil, Jeremiah    one ModuleScript each: stats, colours, outfit
+   ├─ CombatConfig (ModuleScript)          combat rules shared by everyone
+   ├─ Styles (ModuleScript)                fighting style registry
+   │  └─ Kapri, Amani, Khalil, Jeremiah    every attack: damage, timing, reach, poses
+   ├─ Poses (ModuleScript)                 hand-made animation poses
+   ├─ Push (ModuleScript)                  dashes, lunges and knockback
    └─ Remotes (Folder)                     created when the game starts
 ServerScriptService
 └─ QuaternityServer (Script)               starts the services
    ├─ RateLimiter (ModuleScript)
    ├─ WorldBuilder (ModuleScript)          builds the starter plaza
+   ├─ Outfits (ModuleScript)               dresses each character
+   ├─ Hitbox (ModuleScript)                who an attack reaches
    └─ Services (Folder of ModuleScripts)
       ├─ WorldService                      map and spawn points
       ├─ SessionService                    per-player state
       ├─ MovementService                   dash approval, anti-cheat
+      ├─ CombatService                     every combat rule
       ├─ SpawnService                      spawn, stats, respawn
-      └─ CharacterService                  character requests
+      ├─ CharacterService                  character requests
+      └─ DummyService                      training dummies
 StarterPlayer > StarterPlayerScripts
 └─ QuaternityClient (LocalScript)          starts the controllers
    ├─ Settings (ModuleScript)
    ├─ Controllers (Folder of ModuleScripts)
-   │  └─ InputController, MovementController, CameraController, EffectsController, UIController
+   │  └─ InputController, MovementController, CameraController, EffectsController,
+   │     AnimationController, CombatController, UIController
+   ├─ Effects (Folder of ModuleScripts)
+   │  └─ EnergyAura, CombatEffects, Sounds
    └─ UI (Folder of ModuleScripts)
       └─ Theme, MainMenu, CharacterSelect, SettingsMenu, HUD
 ```
@@ -72,7 +100,7 @@ StarterPlayer > StarterPlayerScripts
 Files in `src/` follow the same layout. `init.server.lua`, `init.client.lua` and `init.lua` are the code of the
 Script, LocalScript or ModuleScript named after their folder.
 
-Where later systems go: combat, abilities, awakenings, data and matchmaking each become a module in `Services`,
+Where later systems go: abilities, awakenings, data and matchmaking each become a module in `Services`,
 with a matching controller where the client needs one. Add the name to `START_ORDER` in the Script or LocalScript.
 
 ## 2. Systems and how they talk
@@ -92,6 +120,8 @@ UIController ─────────────── SelectCharacter ─�
 |---|---|---|---|
 | `SelectCharacter` | RemoteFunction | client to server | rate, that the character exists, player state, 5 s switch cooldown |
 | `MoveAction` | RemoteEvent | client to server | known action, player alive, cooldown per action |
+| `CombatAction` | RemoteEvent | client to server | rate, player alive, not stunned, not mid-attack, heavy cooldown. The client only says "light", "heavy" or "block"; never who was hit |
+| `CombatEvent` | RemoteEvent | server to client | swings, hit results, knockback and blinks to show |
 | `MoveEffect` | UnreliableRemoteEvent | server to client | cosmetic only, sent to players within 250 studs |
 
 The server shares state through attributes on the Player: `SpawnState`, `CharacterId` and `RespawnAt`. Clients can
@@ -99,17 +129,36 @@ read them, but changing one locally never reaches the server.
 
 **Who is in charge of movement.** Roblox simulates a player's body on their own device, so dashes and jumps happen
 instantly there. The server gives each player a travel budget based on their character's top speed, adds to it for
-approved dashes, and pulls anyone back who overspends it. Teleports and knockback in later phases call
-`MovementService.allow` to add to the same budget.
+approved dashes, and pulls anyone back who overspends it. Lunges and knockback add to the same
+budget through `MovementService.allow`.
+
+**How a hit is decided.** Your attack animation starts at once on your screen. The server starts the same move, and when
+its hit time comes it checks who is in reach, using positions it recorded itself (rewound by your ping, up to 0.25 s) and
+making sure no wall is between you. It then applies damage, stun and knockback, and tells nearby players what to show.
+
+### Fighting styles
+
+| | Light chain | Air | Heavy | Perfect block |
+|---|---|---|---|---|
+| Kapri | 4 hits from 12 studs away; the last one teleports him behind the target | 3 hits | Force palm, longest reach and knockback | Freezes the attacker in midair |
+| Amani | 6 very fast hits that chase | 4 hits | Rush that crosses 28 studs and hits 3 times | Slips behind the attacker |
+| Khalil | 4 hits | 5 hits, the longest air combo | Soul pulse that lifts everyone near him | Absorbs the hit and heals 10 |
+| Jeremiah | 3 wide claw swipes that hit groups | 2 hits | Can't be flinched, breaks guards | Force field bursts and throws everyone back |
+
+- Blocking stops hits from the front (Jeremiah's force field covers every side) but drains the white guard bar. An empty guard breaks.
+- Dashing dodges attacks for 0.22 s and drops your block.
+- Knockdowns give 1.1 s of protection, and 16 hits in a row always frees the victim, so no combo is endless.
+- To change an attack, edit `Styles/<Name>`. To change a rule for everyone, edit `CombatConfig`.
 
 ## 3. Install order
 
 The place file and the installer do this for you. By hand, create them in this order, because each group uses the ones above it:
 
-1. `ReplicatedStorage.Quaternity`: GameConfig, Signal, Network, Characters, then the four characters inside it.
-2. `QuaternityServer` (Script), then inside it RateLimiter, WorldBuilder and the `Services` folder:
-   SessionService, WorldService, MovementService, SpawnService, CharacterService.
-3. `QuaternityClient` (LocalScript), then inside it Settings, `Controllers`, and `UI`.
+1. `ReplicatedStorage.Quaternity`: GameConfig, CombatConfig, Signal, Network, Push, Poses, Characters and Styles, then the four
+   characters inside each of those last two.
+2. `QuaternityServer` (Script), then inside it RateLimiter, WorldBuilder, Outfits, Hitbox and the `Services` folder:
+   SessionService, WorldService, MovementService, CombatService, SpawnService, CharacterService, DummyService.
+3. `QuaternityClient` (LocalScript), then inside it Settings, `Effects`, `Controllers` and `UI`.
 4. Properties: `Players.CharacterAutoLoads` off, `StarterPlayer.EnableMouseLockOption` off (Shift is sprint),
    `Workspace.FallenPartsDestroyHeight` at -120, and
    `StarterPlayer.LuaCharacterController` set to `Legacy`. Roblox is rolling out a new character controller;
@@ -141,10 +190,11 @@ Nothing here blocks playing; each has a stand-in.
 
 | Asset | Stand-in now | How to add the real one |
 |---|---|---|
-| Character looks | The player's own avatar plus their aura | Put a `HumanoidDescription` named `Kapri`, `Amani`, `Khalil` or `Jeremiah` in a `ServerStorage.QuaternityOutfits` folder |
-| Sprint and dash animations | Roblox's default run | Phase 2 adds the animation system |
-| Sound effects | Roblox's default footsteps and jumps | Phase 7 adds the audio system |
-| Final auras | Built-in smoke and spark textures in each colour | Phase 3. Kapri gets his existing dark purple arcs |
+| Character looks | Public hair, clothes and faces from the Roblox catalog, by id, chosen to match the book cover | Change the ids in `Characters/<Name>`, or put a `HumanoidDescription` named after the character in a `ServerStorage.QuaternityOutfits` folder |
+| Combat animations | Hand-made poses in `Poses`, blended by code; nothing to upload | Edit the poses, or replace them with uploaded animations in Phase 7 |
+| Sprint and dash animations | Roblox's default run | Phase 3 |
+| Sound effects | Sounds that ship with Roblox, pitched and layered | Change the ids in `Effects/Sounds` |
+| Character ability effects | None yet | Phase 3 |
 | Central City map | The starter plaza | Phase 5 |
 
 ## For developers

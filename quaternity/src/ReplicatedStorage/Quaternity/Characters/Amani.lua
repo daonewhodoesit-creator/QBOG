@@ -13,6 +13,7 @@ return {
 	Outfit = {
 		Skin = Color3.fromRGB(150, 98, 66),
 		Height = 1.05,
+		Head = 102358778242435,
 		Hair = 133633767344128,
 		Shirt = { Id = 74463922939837, Type = "Shirt" },
 		Pants = { Id = 139409489614951 },
