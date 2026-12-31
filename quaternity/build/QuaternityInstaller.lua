@@ -2879,6 +2879,7 @@ local CombatController = {
 local LOCK_RANGE = 10 -- extra studs beyond a move's reach that it will turn towards someone
 local LOCK_CONE = 0.35 -- how far off your aim a target can be (dot product)
 local GUARD_RANGE = 22 -- raising your guard turns you to the nearest fighter within this
+local FALL_TIME = 0.25 -- slammed bodies are seen hitting the ground this long after the hit
 local STOP_DISTANCE = 4 -- lunges end this far from the target
 local ATTACK_SPEED = 0.3 -- share of walking speed while attacking
 local JUMP_MEMORY = 0.25 -- holding jump counts for a launcher this long after the last jump signal
@@ -3049,16 +3050,17 @@ local function swing(model, move)
 		end
 	end
 	if move.Quake then
-		CombatEffects.quake(root, move, color, glow, function()
+		local crash = move.Hits[2] + FALL_TIME
+		CombatEffects.quake(root, move, crash, color, glow, function()
 			return AnimationController.currentMove(model) == move
 		end)
-		at(move.Hits[2], function()
+		at(crash, function()
 			Sounds.play("Quake", root.Position)
 		end)
 		for t = 0, move.Length, 0.1 do -- a rumble on the way up, the crash, then aftershocks
 			at(t, function()
 				local distance = (workspace.CurrentCamera.CFrame.Position - root.Position).Magnitude
-				local strength = t < move.Hits[2] and 0.3 or 1.1 - (t - move.Hits[2]) * 0.6
+				local strength = t < crash and 0.3 or 1.1 - (t - crash) * 0.6
 				CameraController.shake(strength * math.clamp(1.3 - distance / 110, 0, 1))
 			end)
 		end
@@ -4531,7 +4533,8 @@ end
 -- end up exactly where they were.
 local lifted = {} -- objects already in the air, so two quakes don't fight over them
 
-function CombatEffects.quake(root, move, color, glow, isGoing)
+-- crash: seconds until it all comes down.
+function CombatEffects.quake(root, move, crash, color, glow, isGoing)
 	local centre = root.Position
 	local radius = move.Radius
 	local params = RaycastParams.new()
@@ -4571,7 +4574,7 @@ function CombatEffects.quake(root, move, color, glow, isGoing)
 		end
 	end
 
-	local lift, slam = move.Hits[1] - 0.2, move.Hits[2]
+	local lift, slam = move.Hits[1] - 0.2, crash
 	local finish = move.Length + 0.3
 	task.spawn(function()
 		local began = os.clock()

@@ -414,7 +414,8 @@ end
 -- end up exactly where they were.
 local lifted = {} -- objects already in the air, so two quakes don't fight over them
 
-function CombatEffects.quake(root, move, color, glow, isGoing)
+-- crash: seconds until it all comes down.
+function CombatEffects.quake(root, move, crash, color, glow, isGoing)
 	local centre = root.Position
 	local radius = move.Radius
 	local params = RaycastParams.new()
@@ -454,7 +455,7 @@ function CombatEffects.quake(root, move, color, glow, isGoing)
 		end
 	end
 
-	local lift, slam = move.Hits[1] - 0.2, move.Hits[2]
+	local lift, slam = move.Hits[1] - 0.2, crash
 	local finish = move.Length + 0.3
 	task.spawn(function()
 		local began = os.clock()
