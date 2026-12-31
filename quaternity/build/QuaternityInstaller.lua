@@ -2767,7 +2767,7 @@ local function swing(model, move)
 	for _, hitTime in ipairs(move.Hits) do
 		if move.Fx == "Claw" and not move.Burst then
 			at(hitTime - 0.03, function()
-				CombatEffects.claws(root, move.Swings[1][2] == "ClawL", glow)
+				CombatEffects.claws(root, move.Swings[1][2] == "ClawL", color)
 			end)
 		elseif move.Fx == "Speed" and #move.Hits == 4 then
 			at(hitTime, function() -- the drag leaves copies of him behind
@@ -2980,11 +2980,11 @@ function onEvent.Missiles(attacker, moveId, victims)
 	local move = Styles.move(moveId)
 	local root = attacker and attacker:FindFirstChild("HumanoidRootPart")
 	if move and root then
-		local color, glow = colorsOf(attacker)
+		local color = colorsOf(attacker)
 		for i = 1, move.Missiles do
 			local target = victims[i] and victims[i]:FindFirstChild("HumanoidRootPart")
 			local distance = target and (target.Position - root.Position).Magnitude or move.Range
-			CombatEffects.missile(root, target, i, Styles.missileTime(move, i, distance), move.Range, color, glow)
+			CombatEffects.missile(root, target, i, Styles.missileTime(move, i, distance), move.Range, color)
 		end
 		Sounds.play("Burst", root.Position)
 	end
@@ -4026,6 +4026,12 @@ end
 ----------------------------------------------------------------------
 -- Each character's own look
 ----------------------------------------------------------------------
+-- Glowing things wash out towards white, so start from a stronger shade
+local function deep(color)
+	local h, sat, v = color:ToHSV()
+	return Color3.fromHSV(h, math.min(1, sat * 1.6 + 0.15), v * 0.75)
+end
+
 -- A see-through copy of someone's body. drift: where it slides to while it fades.
 local function ghost(model, color, time, cframe, drift)
 	local root = model:FindFirstChild("HumanoidRootPart")
@@ -4079,7 +4085,8 @@ end
 function CombatEffects.telekinesis(root, color, glow, time, crush)
 	time = math.min(time, 0.6)
 	local from, to = crush and 5.5 or 2, crush and 1.4 or 3.4
-	ring(CFrame.Angles(0.35, 0, 0.2), glow, to, time, 0.45, root, from)
+	color = deep(color)
+	ring(CFrame.Angles(0.35, 0, 0.2), color, to, time, 0.45, root, from)
 	ring(CFrame.Angles(-0.9, 0, 0.5), color, to, time, 0.6, root, from)
 	if not low() then
 		ring(CFrame.Angles(1.2, 0, -0.4), color, to, time, 0.45, root, from)
@@ -4090,12 +4097,13 @@ function CombatEffects.telekinesis(root, color, glow, time, crush)
 end
 
 -- Jeremiah: three claw marks across the front of a swipe
-function CombatEffects.claws(root, left, glow)
+function CombatEffects.claws(root, left, color)
+	color = deep(color)
 	local side = left and -1 or 1
 	for i = -1, 1 do
 		local a = root.CFrame * Vector3.new(side * 4, 2.6 + i * 0.9, -3.5)
 		local b = root.CFrame * Vector3.new(side * -4, -1.4 + i * 0.9, -5)
-		bolt(a, b, glow, 0.6)
+		bolt(a, b, color, 0.6)
 	end
 end
 
@@ -4108,6 +4116,9 @@ function CombatEffects.field(position, direction, color)
 	wall.Color = color
 	wall.Transparency = 0
 	wall.Parent = scene()
+	local upright = wall.CFrame * CFrame.Angles(math.pi / 2, 0, 0)
+	ring(upright, deep(color), 5.5, 0.45, 0.9)
+	ring(upright, deep(color), 3, 0.35, 0.5)
 	tween(wall, 0.45, { Transparency = 1 }, Enum.EasingStyle.Cubic)
 	removeAfter(wall, 0.5)
 	crackle(position, color, 6, 6)
@@ -4142,7 +4153,7 @@ local function orb(name, position, color, size)
 	local part = newPart(name, CFrame.new(position), Vector3.one * size)
 	part.Shape = Enum.PartType.Ball
 	part.Material = Enum.Material.Neon
-	part.Color = color
+	part.Color = deep(color)
 	part.Transparency = 0.15
 	part.Parent = scene()
 	return part
@@ -4167,7 +4178,7 @@ function CombatEffects.charge(root, time, color, glow)
 end
 
 -- One piece of the bomb: swings wide, then homes in
-function CombatEffects.missile(root, target, i, time, range, color, glow)
+function CombatEffects.missile(root, target, i, time, range, color)
 	local from = root.Position + Vector3.new(0, 6, 0)
 	local straight = root.Position + root.CFrame.LookVector * range * 0.8
 	local spread = root.CFrame.RightVector * (i - 3) * 7 + Vector3.new(0, 5 + i % 2 * 4, 0)
@@ -4177,9 +4188,9 @@ function CombatEffects.missile(root, target, i, time, range, color, glow)
 	a.Parent, b.Parent = part, part
 	local trail = Instance.new("Trail")
 	trail.Attachment0, trail.Attachment1 = a, b
-	trail.Color = ColorSequence.new(glow, color)
+	trail.Color = ColorSequence.new(deep(color))
 	trail.Transparency = NumberSequence.new(0.1, 1)
-	trail.LightEmission = 1
+	trail.LightEmission = 0.4
 	trail.Lifetime = 0.25
 	trail.FaceCamera = true
 	trail.Parent = part

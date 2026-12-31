@@ -179,7 +179,7 @@ local function swing(model, move)
 	for _, hitTime in ipairs(move.Hits) do
 		if move.Fx == "Claw" and not move.Burst then
 			at(hitTime - 0.03, function()
-				CombatEffects.claws(root, move.Swings[1][2] == "ClawL", glow)
+				CombatEffects.claws(root, move.Swings[1][2] == "ClawL", color)
 			end)
 		elseif move.Fx == "Speed" and #move.Hits == 4 then
 			at(hitTime, function() -- the drag leaves copies of him behind
@@ -392,11 +392,11 @@ function onEvent.Missiles(attacker, moveId, victims)
 	local move = Styles.move(moveId)
 	local root = attacker and attacker:FindFirstChild("HumanoidRootPart")
 	if move and root then
-		local color, glow = colorsOf(attacker)
+		local color = colorsOf(attacker)
 		for i = 1, move.Missiles do
 			local target = victims[i] and victims[i]:FindFirstChild("HumanoidRootPart")
 			local distance = target and (target.Position - root.Position).Magnitude or move.Range
-			CombatEffects.missile(root, target, i, Styles.missileTime(move, i, distance), move.Range, color, glow)
+			CombatEffects.missile(root, target, i, Styles.missileTime(move, i, distance), move.Range, color)
 		end
 		Sounds.play("Burst", root.Position)
 	end
