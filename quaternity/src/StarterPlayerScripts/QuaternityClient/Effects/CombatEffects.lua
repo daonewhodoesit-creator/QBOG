@@ -344,7 +344,7 @@ end
 -- Everything he stored, let go at once
 function CombatEffects.release(position, direction, color, glow, charge)
 	local strong = deep(color)
-	ball(position, strong, 5 + charge * 8, 0.35, Enum.Material.Neon)
+	ball(position, strong, 4 + charge * 4, 0.3, Enum.Material.Neon)
 	crackle(position, glow, 5 + math.floor(charge * 8), 6 + charge * 8)
 	local along = direction.Magnitude > 0.1 and CFrame.lookAt(position, position + direction) or CFrame.new(position)
 	along *= CFrame.Angles(math.pi / 2, 0, 0)

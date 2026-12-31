@@ -475,7 +475,7 @@ Poses.GrabLift = with(LUNGE, { LT = { -2, 8, 0, 0, -0.2, 0 }, UT = { 4, 14, 0 },
 Poses.Limp = { LT = { -6, 0, 0, 0, -0.25, 0 }, UT = { -28, 0, 5 }, H = { -38, 0, 12 }, RUA = { 22, 0, 6 }, RLA = { 8, 0, 0 }, LUA = { 22, 0, -6 }, LLA = { 8, 0, 0 }, RUL = { 16, 0, 4 }, RLL = { -24, 0, 0 }, LUL = { 10, 0, -4 }, LLL = { -18, 0, 0 } }
 
 -- Flat on their back, unable to get up
-Poses.Pinned = { LT = { 84, 0, 0, 0, -2, 0 }, UT = { 0, 0, 0 }, H = { -10, 0, 0 }, RUA = { 20, 0, 70 }, RLA = { 20, 0, 0 }, LUA = { 20, 0, -70 }, LLA = { 20, 0, 0 }, RUL = { 0, 0, 12 }, RLL = { -8, 0, 0 }, LUL = { 0, 0, -12 }, LLL = { -8, 0, 0 } }
+Poses.Pinned = { LT = { 84, 0, 0, 0, -0.3, 0 }, UT = { 0, 0, 0 }, H = { -10, 0, 0 }, RUA = { 20, 0, 70 }, RLA = { 20, 0, 0 }, LUA = { 20, 0, -70 }, LLA = { 20, 0, 0 }, RUL = { 0, 0, 12 }, RLL = { -8, 0, 0 }, LUL = { 0, 0, -12 }, LLL = { -8, 0, 0 } }
 
 -- Guards ---------------------------------------------------------------
 -- One hand out is all he needs
@@ -4461,7 +4461,7 @@ end
 -- Everything he stored, let go at once
 function CombatEffects.release(position, direction, color, glow, charge)
 	local strong = deep(color)
-	ball(position, strong, 5 + charge * 8, 0.35, Enum.Material.Neon)
+	ball(position, strong, 4 + charge * 4, 0.3, Enum.Material.Neon)
 	crackle(position, glow, 5 + math.floor(charge * 8), 6 + charge * 8)
 	local along = direction.Magnitude > 0.1 and CFrame.lookAt(position, position + direction) or CFrame.new(position)
 	along *= CFrame.Angles(math.pi / 2, 0, 0)
