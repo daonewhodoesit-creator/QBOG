@@ -109,6 +109,14 @@ local function turnTo(direction)
 	end
 end
 
+-- Where to hit someone: Khalil fights the soul, not the body it came out of
+local function hitPoint(root)
+	if root.Parent and root.Parent:GetAttribute("SoulOut") then
+		return root.Position + Vector3.new(0, CONFIG.SoulHeight, 0)
+	end
+	return root.Position
+end
+
 ----------------------------------------------------------------------
 -- Attacking
 ----------------------------------------------------------------------
@@ -121,8 +129,17 @@ end
 local function lunge(move, target, inAir)
 	local speed, time = move.Step[1], move.Step[2]
 	local direction = flat(body.root.CFrame.LookVector)
-	if target then
-		local offset = target.Position - body.root.Position
+	if target and move.Circle and target.Parent:GetAttribute("SoulOut") then
+		-- Fly around the soul to a new side and face it from there
+		local point = hitPoint(target)
+		local side = flat(body.root.Position - point)
+		side = side.Magnitude > 0.1 and side.Unit or -direction
+		side = CFrame.Angles(0, math.rad(move.Circle), 0) * side
+		direction = point + side * STOP_DISTANCE - body.root.Position
+		speed = math.min(speed, direction.Magnitude / time)
+		turnTo(-side)
+	elseif target then
+		local offset = hitPoint(target) - body.root.Position
 		if not inAir then
 			offset = flat(offset)
 		end
@@ -337,6 +354,13 @@ local function updateLooks()
 				trail.Enabled = swinging
 			end
 		end
+		local puller = Characters.get(model:GetAttribute("SoulOut"))
+		if puller and not look.soul then
+			look.soul = CombatEffects.addSoul(model, puller.AuraColor)
+		elseif not puller and look.soul then
+			look.soul.finish(false)
+			look.soul = nil
+		end
 		local blocking = model:GetAttribute("Blocking") == true
 		if body and model == body.model then
 			blocking = body.blockSent
@@ -387,6 +411,19 @@ function onEvent.Field(attacker, position, direction)
 	end
 end
 
+-- Kapri took someone with him: from and to hold { him, them }
+function onEvent.Warp(attacker, from, to)
+	if attacker then
+		local color, glow = colorsOf(attacker)
+		for i = 1, 2 do
+			CombatEffects.blink(from[i], color, glow)
+			CombatEffects.blink(to[i], color, glow)
+		end
+		CombatEffects.streak(from[2], to[2], color)
+		Sounds.play("Blink", to[2])
+	end
+end
+
 -- victims: who each missile is chasing, nil for ones that hit nobody
 function onEvent.Missiles(attacker, moveId, victims)
 	local move = Styles.move(moveId)
@@ -413,6 +450,11 @@ function onEvent.Hit(attacker, victim, moveId, result, damage, index)
 	local onMe = body ~= nil and victim == body.model
 	local toward = attackerRoot.Position - root.Position
 	local point = root.Position + (toward.Magnitude > 0.1 and toward.Unit or Vector3.zero) * 1.2 + Vector3.new(0, 0.8, 0)
+	local soul = looks[victim] and looks[victim].soul
+	if soul and result == "Hit" then
+		point = soul.position()
+	end
+	local shown = soul and point or root.Position
 	local color, glow = colorsOf(attacker)
 	local victimColor, victimGlow = colorsOf(victim)
 
@@ -422,16 +464,27 @@ function onEvent.Hit(attacker, victim, moveId, result, damage, index)
 		if not armored then
 			local spec = Styles.effect(move, index)
 			local lifted = spec.Hold and spec.Hold[1] > 0 or move.On ~= nil or move.Fx == "Telekinesis" and spec.Hold
-			local thrown = lifted or spec.Launch or spec.Suspend or spec.Slam or spec.Bounce or spec.KnockDown
-			AnimationController.react(victim, thrown and "Launched" or "Hurt", thrown and move.Stun or math.min(move.Stun, 0.35))
+			local thrown = lifted or spec.Warp or spec.Launch or spec.Suspend or spec.Slam or spec.Bounce or spec.KnockDown
+			if spec.Soul or (soul and not spec.Slam) then
+				AnimationController.react(victim, "Limp", move.Stun)
+			else
+				AnimationController.react(victim, thrown and "Launched" or "Hurt", thrown and move.Stun or math.min(move.Stun, 0.35))
+			end
 		end
 		local spec = Styles.effect(move, index)
 		CombatEffects.hit(victim, point, color, glow, move.Heavy and index >= #move.Damages)
 		if move.Fx == "Telekinesis" and spec.Hold then
-			CombatEffects.telekinesis(root, color, glow, spec.Hold[2], spec.Hold[1] == 0)
+			CombatEffects.telekinesis(root, attackerRoot, color, glow, spec.Hold[2], spec.Hold[1] == 0)
 		end
 		if spec.Drain then
-			CombatEffects.soul(victim, color, root.CFrame, attackerRoot.Position)
+			CombatEffects.drain(root.Position, attackerRoot.Position, color)
+		end
+		if soul then
+			local away = root.Position + Vector3.new(0, CONFIG.SoulHeight, 0) - attackerRoot.Position
+			soul.hit(away.Magnitude > 0.1 and away.Unit or Vector3.yAxis, move.Heavy)
+			if spec.Slam then
+				soul.finish(true)
+			end
 		end
 		if spec.Slam then
 			CombatEffects.slam(root, color, glow)
@@ -458,7 +511,7 @@ function onEvent.Hit(attacker, victim, moveId, result, damage, index)
 
 	if mine then
 		if damage >= 1 then
-			CombatEffects.number(root.Position, tostring(math.floor(damage * 10 + 0.5) / 10),
+			CombatEffects.number(shown, tostring(math.floor(damage * 10 + 0.5) / 10),
 				onMe and Color3.fromRGB(255, 95, 95) or glow, move.Heavy and 34 or 24)
 		end
 		local words = { Perfect = "PERFECT BLOCK", GuardBreak = "GUARD BREAK", Dodged = "DODGED" }
@@ -552,6 +605,9 @@ function CombatController.start()
 		local look = looks[model]
 		if look and look.shield then
 			look.shield:Destroy()
+		end
+		if look and look.soul then
+			look.soul.finish(false)
 		end
 		looks[model] = nil
 	end)

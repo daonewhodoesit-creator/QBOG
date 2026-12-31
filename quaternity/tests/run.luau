@@ -464,7 +464,7 @@ test("tapping block over and over is not a perfect block", function()
 		combat.setBlocking(b, true)
 		Mock.step(0.2)
 		assert(not a.model:GetAttribute("Stunned"))
-		eq(lost(b), 0.4)
+		eq(lost(b), 0.3)
 	end)
 end)
 test("guards run out, break, and come back", function()
@@ -650,7 +650,7 @@ test("Kapri and Amani reappear around a stunned target, but meet a guard head on
 			Mock.step(0.36)
 		end
 		assert(a.root.Position.Z > b.root.Position.Z)
-		eq(lost(b), 0.8, "both blocked")
+		eq(lost(b), 0.6, "both blocked")
 	end)
 end)
 test("Jeremiah's force field throws them back to him", function()
@@ -690,6 +690,74 @@ test("Khalil's soul bomb is shared out and can be dodged; pulling a soul heals h
 			Mock.step(styles.get("Khalil").Light[i].Length - 0.02)
 		end
 		eq(a.humanoid.Health, 104)
+	end)
+end)
+local function throughAir(id, a, b, check)
+	local style = styles.get(id)
+	for _, move in style.Light do
+		assert(swing(a, "Light", false), id .. " refused")
+		Mock.step(move.Length - 0.02)
+	end
+	check("up")
+	for i, move in style.Air do
+		assert(swing(a, "Light", true), id .. " air refused")
+		Mock.step(move.Length - 0.02)
+		check(i)
+	end
+	local expected = 0
+	for _, chain in { style.Light, style.Air } do
+		for _, move in chain do
+			expected += total(move)
+		end
+	end
+	eq(lost(b), expected, id .. " whole combo")
+end
+test("Kapri teleports them into the sky with him and fights them there", function()
+	duel("Kapri", "Khalil", function(a, b)
+		local side
+		throughAir("Kapri", a, b, function(stage)
+			if stage == "up" then
+				eq(b.root.Position.Y, 23)
+				eq(a.root.Position.Y, 23)
+				side = b.root.Position
+			elseif stage == 2 then
+				assert((b.root.Position - side).Magnitude > 12, "moved across the sky")
+				assert(math.abs((a.root.Position - b.root.Position).Magnitude - 8) < 0.1, "crushed from a distance")
+			end
+		end)
+	end)
+	-- Nobody is taken through a wall
+	duel("Kapri", "Khalil", function(a, b)
+		Mock.wall = function(from, direction)
+			return direction.Y > 1 and { Position = Vector3.new(from.X, 15, from.Z) } or nil
+		end
+		for _, move in styles.get("Kapri").Light do
+			swing(a)
+			Mock.step(move.Length - 0.02)
+		end
+		Mock.wall = function()
+			return nil
+		end
+		assert(b.root.Position.Y < 15 and a.root.Position.Y < 15, "went through the roof")
+	end)
+end)
+test("Khalil fights the soul in the air while the body stays put, then it goes back", function()
+	duel("Khalil", "Kapri", function(a, b)
+		throughAir("Khalil", a, b, function(stage)
+			if stage == "up" then
+				a.root.CFrame += Vector3.new(0, 9, 0) -- flying isn't simulated
+			end
+			eq(b.model:GetAttribute("SoulOut"), stage ~= 5 and "Khalil" or nil, "after " .. stage)
+		end)
+	end)
+	duel("Khalil", "Kapri", function(a, b)
+		for _, move in styles.get("Khalil").Light do
+			swing(a)
+			Mock.step(move.Length - 0.02)
+		end
+		eq(b.model:GetAttribute("SoulOut"), "Khalil")
+		Mock.step(1.5)
+		eq(b.model:GetAttribute("SoulOut"), nil, "goes back when he stops")
 	end)
 end)
 test("Amani's drag carries them along with him", function()

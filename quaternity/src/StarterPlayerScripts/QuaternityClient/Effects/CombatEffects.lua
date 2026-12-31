@@ -2,8 +2,10 @@
 -- Everything you see when fighters clash: sparks, crackling bolts, shockwaves,
 -- shields, blinks and damage numbers. All built from Roblox's own parts.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
+local CONFIG = require(ReplicatedStorage:WaitForChild("Quaternity"):WaitForChild("CombatConfig"))
 local Settings = require(script.Parent.Parent.Settings)
 
 local CombatEffects = {}
@@ -328,14 +330,117 @@ function CombatEffects.streak(from, to, glow)
 	end
 end
 
--- Khalil: the victim's soul is pulled out of them towards him
-function CombatEffects.soul(model, color, cframe, toward)
-	ghost(model, color, 0.6, cframe, (toward - cframe.Position) * 0.7 + Vector3.new(0, 1, 0))
-	bolt(cframe.Position, toward, color, 0.5)
+-- Khalil: a soul torn out of its body. It hangs above the body, tied to it by a thread
+-- of light, takes the hits, and goes back in when finish is called.
+function CombatEffects.addSoul(model, color)
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return nil
+	end
+	color = deep(color)
+	local holder = Instance.new("Folder")
+	holder.Name = "Soul"
+	local parts = {} -- { clone, where it sits relative to the root }
+	local function copy(part)
+		local clone = part:Clone()
+		clone:ClearAllChildren()
+		clone.Anchored = true
+		clone.CanCollide = false
+		clone.CanQuery = false
+		clone.CanTouch = false
+		clone.CastShadow = false
+		clone.Material = Enum.Material.Neon
+		clone.Color = color
+		clone.Transparency = 0.35
+		clone.Parent = holder
+		table.insert(parts, { clone, root.CFrame:ToObjectSpace(part.CFrame) })
+		return clone
+	end
+	for _, child in ipairs(model:GetChildren()) do
+		if child:IsA("BasePart") and child ~= root and child.Transparency < 1 then
+			copy(child)
+		elseif child:IsA("Accessory") and child.AccessoryType == Enum.AccessoryType.Hair then
+			local handle = child:FindFirstChild("Handle")
+			if handle then
+				copy(handle)
+			end
+		end
+	end
+	if #parts == 0 then
+		return nil
+	end
+	local a, b = Instance.new("Attachment"), Instance.new("Attachment")
+	local anchor = newPart("SoulThread", root.CFrame, Vector3.one * 0.2)
+	anchor.Transparency = 1
+	a.Parent, b.Parent = anchor, anchor
+	local thread = Instance.new("Beam")
+	thread.Attachment0, thread.Attachment1 = a, b
+	thread.Color = ColorSequence.new(color)
+	thread.Transparency = NumberSequence.new(0.2, 0.5)
+	thread.LightEmission = 0.5
+	thread.FaceCamera = true
+	thread.Width0, thread.Width1 = 0.7, 0.25
+	thread.Parent = anchor
+	anchor.Parent = holder
+	holder.Parent = scene()
+
+	local soul = {}
+	local height, recoil, spin = 0, Vector3.zero, 0
+	local finishing, slammed = false, false
+
+	function soul.hit(direction, heavy)
+		recoil += direction * (heavy and 3 or 1.6)
+		spin = (spin >= 0 and -1 or 1) * (heavy and 0.9 or 0.5)
+	end
+	function soul.finish(slam)
+		finishing = true
+		slammed = slammed or slam
+	end
+	function soul.position()
+		return root.Position + Vector3.new(0, height, 0) + recoil
+	end
+
+	task.spawn(function()
+		local last = os.clock()
+		while root.Parent and holder.Parent do
+			local now = os.clock()
+			local dt = now - last
+			last = now
+			local speed = slammed and 28 or finishing and 9 or 14
+			height += ((finishing and 0 or CONFIG.SoulHeight) - height) * (1 - math.exp(-dt * speed))
+			recoil *= math.exp(-dt * 7)
+			spin *= math.exp(-dt * 6)
+			if finishing and height < 0.6 then
+				break
+			end
+			local sway = math.sin(now * 5) * 0.06
+			local upright = CFrame.new(soul.position()) * root.CFrame.Rotation * CFrame.Angles(0.15 + math.abs(spin), sway + spin, sway)
+			for _, entry in ipairs(parts) do
+				entry[1].CFrame = upright * entry[2]
+			end
+			a.WorldPosition = root.Position
+			b.WorldPosition = upright.Position
+			task.wait()
+		end
+		if slammed and root.Parent then
+			ball(root.Position, color, 6, 0.3, Enum.Material.Neon)
+			crackle(root.Position, color, 8, 6)
+		end
+		holder:Destroy()
+	end)
+	return soul
+end
+
+-- Khalil: energy taken out of someone
+function CombatEffects.drain(from, to, color)
+	for _ = 1, 3 do
+		bolt(from, to, color, 0.5)
+	end
 end
 
 -- Kapri: rings turn around whoever he is holding, or close in on them when he makes a fist
-function CombatEffects.telekinesis(root, color, glow, time, crush)
+-- by: whoever is doing it; his power reaches across to them
+function CombatEffects.telekinesis(root, by, color, glow, time, crush)
 	time = math.min(time, 0.6)
 	local from, to = crush and 5.5 or 2, crush and 1.4 or 3.4
 	color = deep(color)
@@ -346,6 +451,8 @@ function CombatEffects.telekinesis(root, color, glow, time, crush)
 	end
 	if crush then
 		crackle(root.Position, glow, 5, 3.5)
+		bolt(by.Position, root.Position, color, 0.5)
+		bolt(by.Position, root.Position, glow, 0.25)
 	end
 end
 

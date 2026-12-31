@@ -122,7 +122,7 @@ return {
 	Outfit = {
 		Skin = Color3.fromRGB(150, 98, 66),
 		Height = 1.05,
-		Head = 126867722144894,
+		Head = 89580030289215,
 		Hair = 133633767344128,
 		Shirt = { Id = 74463922939837, Type = "Shirt" },
 		Pants = { Id = 139409489614951 },
@@ -160,7 +160,7 @@ return {
 	Outfit = {
 		Skin = Color3.fromRGB(120, 76, 52),
 		Height = 1.02,
-		Head = 114968789153529,
+		Head = 112023004706500,
 		Hair = 6983893148,
 		Shirt = { Id = 9178097630, Type = "TShirt" },
 		Pants = { Id = 84553618120523 },
@@ -198,8 +198,9 @@ return {
 	Outfit = {
 		Skin = Color3.fromRGB(141, 92, 62),
 		Height = 1,
-		Head = 82091261665706,
+		Head = 122477598414075,
 		Hair = 101855779402429,
+		HairOffset = Vector3.new(0, 0.16, 0.3), -- up and back, off his face
 		Shirt = { Id = 80799301666486, Type = "Shirt" },
 		Pants = { Id = 108472550347919, Tint = Color3.fromRGB(245, 236, 220) },
 	},
@@ -236,7 +237,7 @@ return {
 	Outfit = {
 		Skin = Color3.fromRGB(112, 70, 48),
 		Height = 0.95,
-		Head = 140619296759570,
+		Head = 114728204801423,
 		Hair = 84550084520428,
 		Shirt = { Id = 9112474888, Type = "TShirt", Tint = Color3.fromRGB(165, 80, 45) },
 		Pants = { Id = 77213819228565 },
@@ -285,6 +286,7 @@ return {
 	LaunchTime = 0.3,
 
 	BlinkTime = 0.05, -- teleport and streak attacks arrive this long after pressing
+	SoulHeight = 9, -- how far above its body a pulled-out soul hangs
 	TargetSlack = 6, -- extra studs the server allows on a claimed target, for network delay
 
 	MaxRewind = 0.25, -- how far back (seconds) hits look, to allow for network delay
@@ -348,7 +350,7 @@ local DEFINITIONS = {
 	MoveAction = "RemoteEvent",
 	-- client -> server ("Light" | "Heavy", inAir, launch, target model or nil) or ("Block", on)
 	CombatAction = "RemoteEvent",
-	-- server -> client ("Swing" | "Hit" | "Push" | "Blink" | "Field" | "Missiles"), see CombatController
+	-- server -> client ("Swing" | "Hit" | "Push" | "Blink" | "Field" | "Warp" | "Missiles"), see CombatController
 	CombatEvent = "RemoteEvent",
 	-- server -> client (kind, player). Cosmetic only, so it may be dropped under load.
 	MoveEffect = "UnreliableRemoteEvent",
@@ -467,6 +469,9 @@ Poses.Smash = with(CROUCH, { LT = { -16, 0, 0, 0, -1, 0 }, UT = { -42, 0, 0 }, H
 
 Poses.GrabLift = with(LUNGE, { LT = { -2, 8, 0, 0, -0.2, 0 }, UT = { 4, 14, 0 }, H = { 14, -12, 0 }, RUA = { 128, 0, 6 }, RLA = { 6, 0, 0 }, LUA = { -20, 0, -45 }, LLA = { 60, 0, 0 } })
 
+-- A body with its soul pulled out
+Poses.Limp = { LT = { -6, 0, 0, 0, -0.25, 0 }, UT = { -28, 0, 5 }, H = { -38, 0, 12 }, RUA = { 22, 0, 6 }, RLA = { 8, 0, 0 }, LUA = { 22, 0, -6 }, LLA = { 8, 0, 0 }, RUL = { 16, 0, 4 }, RLL = { -24, 0, 0 }, LUL = { 10, 0, -4 }, LLL = { -18, 0, 0 } }
+
 -- Guards ---------------------------------------------------------------
 Poses.KapriGuard = { UT = { 0, 14, 0 }, H = { -4, -12, 0 }, RUA = { 96, 0, 10 }, RLA = { 6, 0, 0 }, RH = { 62, 0, 0 } }
 Poses.AmaniGuard = { LT = { 0, 20, 0, 0, -0.25, 0 }, UT = { -10, 12, 0 }, H = { 4, -28, 0 }, RUA = { 78, 0, -10 }, RLA = { 118, 0, 0 }, LUA = { 88, 0, 4 }, LLA = { 105, 0, 0 } }
@@ -567,6 +572,7 @@ add("ReplicatedStorage/Quaternity", "Styles", "ModuleScript", [====[
 --   Step        { speed, time } lunge      Passes  the lunge goes through the target
 --   Seek        aims at someone up to this many studs away. They still get hit if they were moved off line
 --   Blink       reappear next to that target: 0 = this side, 180 = behind. Only 0 if they aren't stunned
+--   Circle      flies around to this side (degrees) of a pulled-out soul
 --   Heavy       breaks through armour, hits harder on screen
 --   GuardDamage multiplier against a block      GuardBreak  goes straight through one
 --   Armor       light hits don't interrupt this move        Cooldown  seconds (heavies)
@@ -582,6 +588,8 @@ add("ReplicatedStorage/Quaternity", "Styles", "ModuleScript", [====[
 --   Suspend     both stay in the air             Slam    driven into the ground (Follow: attacker too)
 --   Carry       { speed, seconds } dragged along by the attacker
 --   Bounce      flung away at this speed into a force field that throws them back
+--   Soul        their soul is pulled up out of the body; the attacker flies up after it
+--   Warp        { right, up, forward } attacker and victim teleport there together, Gap studs apart
 --   Drain       the attacker heals this much
 
 local Poses = require(script.Parent.Poses)
@@ -745,35 +753,38 @@ return {
 
 add("ReplicatedStorage/Quaternity/Styles", "Kapri", "ModuleScript", [====[
 -- ReplicatedStorage.Quaternity.Styles.Kapri (ModuleScript)
--- Teleportation and telekinesis. He appears in front of you with a kick, is behind
--- you before you turn, then stops touching you at all: frozen in the air, crushed
--- by his closing fist, slammed into the ground.
+-- Teleportation and telekinesis. Every hit comes from somewhere else: face, back,
+-- ribs, legs. Then he takes you with him: both of you vanish and reappear high in the
+-- air, where he teleports you around the sky and crushes you without touching you.
 -- Perfect block: freezes the attacker in midair.
 return {
 	Guard = 55,
 	Block = { Pose = "KapriGuard" },
 	PerfectBlock = "Freeze",
 	Light = {
-		-- Teleport in, kick to the face
-		{ Damage = 4, Hits = { 0.16 }, Length = 0.38, Seek = 18, Blink = 0, Stun = 0.65, Push = 3, Fx = "Telekinesis", Swings = { { "KickWindR", "KickR" } } },
-		-- Already behind them
-		{ Damage = 4, Hits = { 0.16 }, Length = 0.38, Seek = 18, Blink = 180, Stun = 0.7, Push = 3, Fx = "Telekinesis", Swings = { { "HookWindR", "HookR" } } },
-		-- Raises a hand: they stop in midair
-		{ Damage = 2, Hits = { 0.15 }, Length = 0.36, Range = 14, Seek = 14, Stun = 1, Hold = { 6, 0.8 }, Fx = "Telekinesis", Swings = { { "LiftWind", "KapriGuard" } } },
-		-- Closes his fist, twice
-		{ Damage = { 2, 3 }, Hits = { 0.12, 0.27 }, Length = 0.42, Range = 14, Seek = 16, Stun = 1, Hold = { 0, 0.7 }, Fx = "Telekinesis",
-			Swings = { { "KapriGuard", "Crush" }, { "KapriGuard", "Crush" } } },
-		-- Swings the hand down: slammed into the ground
-		{ Damage = 7, Hits = { 0.2 }, Length = 0.75, Range = 14, Seek = 16, Stun = 1, Slam = true, Push = 0, KnockDown = true, Heavy = true, Fx = "Telekinesis",
-			Swings = { { "Lift", "PressDown" } } },
+		-- Kick to the face, strike to the back, knee to the ribs, sweep at the legs
+		{ Damage = 3, Hits = { 0.15 }, Length = 0.33, Seek = 18, Blink = 0, Stun = 0.65, Push = 3, Fx = "Telekinesis", Swings = { { "KickWindR", "KickR" } } },
+		{ Damage = 3, Hits = { 0.15 }, Length = 0.31, Seek = 18, Blink = 180, Stun = 0.65, Push = 3, Fx = "Telekinesis", Swings = { { "HookWindR", "HookR" } } },
+		{ Damage = 2, Hits = { 0.14 }, Length = 0.29, Seek = 18, Blink = 90, Stun = 0.65, Push = 3, Fx = "Telekinesis", Swings = { { "KneeR", "KneeR" } } },
+		{ Damage = 2, Hits = { 0.14 }, Length = 0.29, Seek = 18, Blink = 180, Stun = 0.7, Push = 3, Fx = "Telekinesis", Swings = { { "SweepWind", "Sweep" } } },
+		-- Grabs them: both teleport into the sky, and holding the button carries on up there
+		{ Damage = 2, Hits = { 0.16 }, Length = 0.45, Seek = 18, Blink = 0, Stun = 1.2, Warp = { 0, 18, 0 }, Fx = "Telekinesis", Swings = { { "Grip", "Grip" } } },
 	},
 	Launcher = { Damage = 5, Hits = { 0.18 }, Length = 0.45, Range = 14, Seek = 16, Stun = 1.2, Launch = true, Fx = "Telekinesis", Swings = { { "LiftWind", "Lift" } } },
 	Air = {
-		{ Damage = 3, Hits = { 0.15 }, Length = 0.34, Seek = 20, Blink = 0, Stun = 0.8, Suspend = true, Fx = "Telekinesis", Swings = { { "KickWindR", "KickR" } } },
-		{ Damage = 3, Hits = { 0.15 }, Length = 0.34, Seek = 20, Blink = 180, Stun = 0.8, Suspend = true, Fx = "Telekinesis", Swings = { { "HookWindR", "HookR" } } },
-		-- Grabs their head and drives them down with him
-		{ Damage = 8, Hits = { 0.2 }, Length = 0.65, Seek = 20, Blink = 180, Stun = 1, Slam = true, Follow = true, Push = 0, KnockDown = true, Heavy = true, Fx = "Telekinesis",
-			Swings = { { "Grip", "PressDown" } } },
+		{ Damage = 2, Hits = { 0.15 }, Length = 0.31, Seek = 20, Blink = 180, Stun = 0.9, Suspend = true, Fx = "Telekinesis", Swings = { { "KickWindR", "KickR" } } },
+		-- Teleports them across the sky, then closes his fist: crushed twice from a distance
+		{ Damage = { 1, 1, 2 }, Hits = { 0.14, 0.36, 0.54 }, Length = 0.68, Range = 12, Seek = 20, Stun = 1, Hold = { 0, 0.7 }, Fx = "Telekinesis",
+			On = { { Warp = { 14, 3, 0 }, Gap = 8 }, { Hold = { 0, 0.5 } } },
+			Swings = { { "Grip", "Grip" }, { "KapriGuard", "Crush" }, { "KapriGuard", "Crush" } } },
+		{ Damage = 2, Hits = { 0.15 }, Length = 0.31, Seek = 20, Blink = 180, Stun = 0.9, Suspend = true, Fx = "Telekinesis", Swings = { { "HookWindR", "HookR" } } },
+		-- And again, the other way
+		{ Damage = { 1, 2 }, Hits = { 0.14, 0.36 }, Length = 0.5, Range = 12, Seek = 20, Stun = 1, Hold = { 0, 0.7 }, Fx = "Telekinesis",
+			On = { { Warp = { -14, 3, 0 }, Gap = 8 } },
+			Swings = { { "Grip", "Grip" }, { "KapriGuard", "Crush" } } },
+		-- Swings his hand down: thrown out of the sky
+		{ Damage = 6, Hits = { 0.2 }, Length = 0.7, Range = 14, Seek = 20, Stun = 1.1, Slam = true, Push = 0, KnockDown = true, Heavy = true, Fx = "Telekinesis",
+			Swings = { { "Lift", "PressDown" } } },
 	},
 	-- Freezes them, then hurls them across the map
 	Heavy = { Damage = { 3, 10 }, Hits = { 0.28, 0.68 }, Length = 1, Range = 20, Width = 9, Seek = 20, Stun = 0.95, Push = 100, Lift = 12, KnockDown = true, Heavy = true,
@@ -784,32 +795,37 @@ return {
 
 add("ReplicatedStorage/Quaternity/Styles", "Khalil", "ModuleScript", [====[
 -- ReplicatedStorage.Quaternity.Styles.Khalil (ModuleScript)
--- Souls and flight. Hooks and a knee to get close, then he pulls your soul half out
--- of your body, takes some of its energy and throws you by the face. His heavy is
--- the soul bomb that breaks into pieces and hunts people down. Longest air combo.
+-- Souls and flight. Hooks and a knee to get close, then he tears your soul out of
+-- your body and flies up to fight it. The body stands there empty while the soul is
+-- beaten from every side, and he ends it by driving the soul back down into the body.
+-- His heavy is the soul bomb that breaks into pieces and hunts people down.
 -- Perfect block: absorbs the hit and heals.
+local function overpower(circle, wind, strike)
+	return { Damage = 2, Hits = { 0.13 }, Length = 0.27, Range = 9, Seek = 14, Circle = circle, Stun = 0.9, Suspend = true, Step = { 60, 0.12 }, Fx = "Soul", Swings = { { wind, strike } } }
+end
+
 return {
 	Guard = 60,
 	Block = { Pose = "KhalilGuard" },
 	PerfectBlock = "Absorb",
 	Light = {
-		{ Damage = 4, Hits = { 0.12 }, Length = 0.32, Range = 8, Seek = 10, Stun = 0.55, Push = 6, Step = { 40, 0.12 }, Fx = "Soul", Swings = { { "HookWindR", "HookR" } } },
-		{ Damage = 4, Hits = { 0.12 }, Length = 0.32, Range = 8, Seek = 10, Stun = 0.55, Push = 6, Step = { 40, 0.12 }, Fx = "Soul", Swings = { { "PunchWindL", "PunchL" } } },
+		{ Damage = 3, Hits = { 0.12 }, Length = 0.32, Range = 8, Seek = 10, Stun = 0.55, Push = 6, Step = { 40, 0.12 }, Fx = "Soul", Swings = { { "HookWindR", "HookR" } } },
+		{ Damage = 3, Hits = { 0.12 }, Length = 0.32, Range = 8, Seek = 10, Stun = 0.55, Push = 6, Step = { 40, 0.12 }, Fx = "Soul", Swings = { { "PunchWindL", "PunchL" } } },
 		-- Knee to the stomach
-		{ Damage = 4, Hits = { 0.14 }, Length = 0.36, Range = 8, Seek = 10, Stun = 0.7, Push = 4, Step = { 40, 0.12 }, Fx = "Soul", Swings = { { "HookWindR", "KneeR" } } },
-		-- Pulls the soul out
-		{ Damage = 3, Hits = { 0.2 }, Length = 0.5, Range = 9, Seek = 10, Stun = 0.95, Hold = { 2, 0.7 }, Drain = 4, Fx = "Soul", Swings = { { "Grip", "PullSoul" } } },
-		-- Grabs them by the face and throws
-		{ Damage = 7, Hits = { 0.22 }, Length = 0.7, Range = 9, Seek = 10, Stun = 0.9, Push = 80, Lift = 20, KnockDown = true, Heavy = true, Fx = "Soul", Swings = { { "ThrowWind", "Throw" } } },
+		{ Damage = 3, Hits = { 0.14 }, Length = 0.36, Range = 8, Seek = 10, Stun = 0.7, Push = 4, Step = { 40, 0.12 }, Fx = "Soul", Swings = { { "HookWindR", "KneeR" } } },
+		-- Tears the soul out and flies up after it; holding the button carries on up there
+		{ Damage = 2, Hits = { 0.2 }, Length = 0.52, Range = 9, Seek = 10, Stun = 1.2, Soul = true, Drain = 4, Heavy = true, Fx = "Soul", Swings = { { "Grip", "PullSoul" } } },
 	},
 	Launcher = { Damage = 5, Hits = { 0.16 }, Length = 0.42, Range = 9, Seek = 10, Stun = 1.2, Launch = true, Fx = "Soul", Swings = { { "LiftWind", "Lift" } } },
 	Air = {
-		{ Damage = 3, Hits = { 0.11 }, Length = 0.28, Range = 9, Seek = 12, Stun = 0.7, Suspend = true, Step = { 35, 0.1 }, Fx = "Soul", Swings = { { "HookWindR", "HookR" } } },
-		{ Damage = 3, Hits = { 0.11 }, Length = 0.28, Range = 9, Seek = 12, Stun = 0.7, Suspend = true, Step = { 35, 0.1 }, Fx = "Soul", Swings = { { "PunchWindL", "PunchL" } } },
-		{ Damage = 3, Hits = { 0.12 }, Length = 0.3, Range = 9, Seek = 12, Stun = 0.7, Suspend = true, Step = { 35, 0.1 }, Fx = "Soul", Swings = { { "HookWindR", "KneeR" } } },
-		{ Damage = 2, Hits = { 0.18 }, Length = 0.42, Range = 9, Seek = 12, Stun = 0.9, Suspend = true, Drain = 3, Fx = "Soul", Swings = { { "Grip", "PullSoul" } } },
-		-- Spirit blast straight down
-		{ Damage = 8, Hits = { 0.2 }, Length = 0.6, Range = 10, Seek = 12, Stun = 1, Slam = true, Push = 10, KnockDown = true, Heavy = true, Fx = "Soul", Swings = { { "PulseWind", "Palms" } } },
+		overpower(90, "HookWindR", "HookR"),
+		overpower(120, "PunchWindL", "PunchL"),
+		overpower(-90, "HookWindR", "KneeR"),
+		-- Too many to answer
+		{ Damage = 1, Hits = { 0.1, 0.18, 0.26, 0.34, 0.42 }, Length = 0.54, Range = 9, Seek = 14, Circle = 180, Stun = 0.9, Suspend = true, Step = { 70, 0.13 }, Fx = "Soul",
+			Swings = { { "PunchWindR", "PunchR" }, { "PunchWindL", "PunchL" }, { "HookWindR", "HookR" }, { "PunchWindL", "PunchL" }, { "PunchWindR", "PunchR" } } },
+		-- Both palms: the soul is blasted back down into its body
+		{ Damage = 7, Hits = { 0.22 }, Length = 0.65, Range = 10, Seek = 14, Stun = 1.1, Slam = true, Push = 0, KnockDown = true, Heavy = true, Fx = "Soul", Swings = { { "SmashWind", "Smash" } } },
 	},
 	-- Soul bomb: five pieces, shared between everyone in front of him
 	Heavy = { Damage = { 3, 3 }, Hits = { 0.5 }, Length = 0.8, Range = 45, Width = 30, Stun = 0.7, Push = 35, Lift = 14, Heavy = true, GuardDamage = 1.5, Cooldown = 5,
@@ -975,13 +991,20 @@ function Outfits.describe(def)
 	return description
 end
 
--- Recolours clothes that have a Tint. Call after the character has loaded.
+-- Recolours clothes that have a Tint and moves hair that has an offset. Call after the character has loaded.
 function Outfits.tint(character, def)
 	local tints = {
 		[Enum.AccessoryType.Pants] = def.Outfit.Pants.Tint,
 		[Enum.AccessoryType[def.Outfit.Shirt.Type]] = def.Outfit.Shirt.Tint,
 	}
 	for _, accessory in ipairs(character:GetChildren()) do
+		local offset = def.Outfit.HairOffset
+		if offset and accessory:IsA("Accessory") and accessory.AccessoryType == Enum.AccessoryType.Hair then
+			local attachment = accessory:FindFirstChild("HairAttachment", true)
+			if attachment then
+				attachment.CFrame *= CFrame.new(-offset)
+			end
+		end
 		local tint = accessory:IsA("Accessory") and tints[accessory.AccessoryType]
 		local handle = tint and accessory:FindFirstChild("Handle")
 		local surface = handle and handle:FindFirstChildOfClass("SurfaceAppearance")
@@ -1315,6 +1338,45 @@ local PERFECT_BLOCK = {
 	end,
 }
 
+-- A pulled-out soul goes back when its body is let go
+local function setSoul(fighter, puller)
+	if fighter.soulOut ~= puller then
+		fighter.soulOut = puller
+		fighter.model:SetAttribute("SoulOut", puller)
+	end
+end
+
+-- Both of them vanish and reappear together, stopping short of walls.
+local function warp(attacker, victim, spec)
+	local x, y, z = spec.Warp[1], spec.Warp[2], spec.Warp[3]
+	local facing = CFrame.lookAt(Vector3.zero, directionBetween(attacker, victim))
+	local fromAttacker, fromVictim = attacker.root.Position, victim.root.Position
+	local travel = facing:VectorToWorldSpace(Vector3.new(x, y, -z))
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.RespectCanCollide = true
+	local ignore = {}
+	for model in pairs(fighters) do
+		table.insert(ignore, model)
+	end
+	params.FilterDescendantsInstances = ignore
+	local wall = workspace:Raycast(fromVictim, travel, params)
+	if wall then
+		travel = travel.Unit * math.max(0, (wall.Position - fromVictim).Magnitude - 4)
+	end
+	local to = fromVictim + travel
+	local gap = facing.LookVector * -(spec.Gap or 4)
+	if workspace:Raycast(to, gap, params) then
+		gap = -gap -- no room on this side of them
+	end
+	moveTo(victim, CFrame.lookAt(to, to + gap))
+	moveTo(attacker, CFrame.lookAt(to + gap, to))
+	attacker.holdStamp = nil
+	push(victim, Vector3.zero, CONFIG.SuspendTime + 0.2, true)
+	push(attacker, Vector3.zero, CONFIG.SuspendTime + 0.2, true)
+	broadcast(to, nil, "Warp", attacker.model, { fromAttacker, fromVictim }, { to + gap, to })
+end
+
 -- What one hit does to where people are. spec comes from Styles.effect.
 local function knockBack(attacker, victim, spec, direction)
 	local forward = flat(attacker.root.CFrame.LookVector)
@@ -1326,7 +1388,19 @@ local function knockBack(attacker, victim, spec, direction)
 			attacker.followed = true
 			pushThenHold(attacker, up, CONFIG.LaunchTime, CONFIG.SuspendTime)
 		end
+	elseif spec.Warp then
+		warp(attacker, victim, spec)
+	elseif spec.Soul then
+		push(victim, Vector3.zero, 1, true)
+		if not attacker.followed then
+			attacker.followed = true
+			pushThenHold(attacker, Vector3.new(0, CONFIG.SoulHeight / 0.2, 0), 0.2, CONFIG.SuspendTime)
+		end
 	elseif spec.Hold then
+		if attacker.chainInAir then
+			attacker.holdStamp = nil
+			push(attacker, Vector3.zero, math.max(spec.Hold[2], CONFIG.SuspendTime), true)
+		end
 		local height, time = spec.Hold[1], spec.Hold[2]
 		if height > 0 then
 			pushThenHold(victim, Vector3.new(0, height / 0.12, 0), 0.12, time)
@@ -1356,7 +1430,7 @@ local function knockBack(attacker, victim, spec, direction)
 		end
 	elseif spec.Suspend then
 		attacker.holdStamp = nil
-		push(victim, direction * 3, CONFIG.SuspendTime, true)
+		push(victim, victim.soulOut and Vector3.zero or direction * 3, CONFIG.SuspendTime, true)
 		push(attacker, direction * 3, CONFIG.SuspendTime, true)
 	elseif (spec.Push or 0) > 0 or (spec.Lift or 0) > 0 then
 		local lift = spec.Lift or 0
@@ -1425,8 +1499,14 @@ local function resolveHit(attacker, victim, move, index)
 	end
 	victim.comboHits = now - victim.stunnedAt > CONFIG.ComboGap and 1 or victim.comboHits + 1
 	stun(victim, move.Stun)
+	if spec.Soul then
+		setSoul(victim, attacker.style.Id)
+	elseif not (spec.Suspend or spec.Hold) then
+		setSoul(victim, nil)
+	end
 	knockBack(attacker, victim, spec, directionBetween(attacker, victim))
 	if spec.KnockDown or victim.comboHits >= CONFIG.MaxComboHits then
+		setSoul(victim, nil)
 		victim.comboHits = 0
 		victim.protectedUntil = now + CONFIG.WakeUpProtection
 	end
@@ -1601,7 +1681,11 @@ local function update(dt)
 		Hitbox.record(fighter, now)
 		if fighter.stunnedUntil > 0 and now >= fighter.stunnedUntil then
 			fighter.stunnedUntil = 0
+			setSoul(fighter, nil)
 			model:SetAttribute("Stunned", false)
+		end
+		if fighter.soulOut and fighter.humanoid.Health <= 0 then
+			setSoul(fighter, nil)
 		end
 		if fighter.guard < fighter.style.Guard and not fighter.blocking and now >= fighter.guardRegenAt then
 			setGuard(fighter, fighter.guard + CONFIG.GuardRegen * dt)
@@ -2697,6 +2781,14 @@ local function turnTo(direction)
 	end
 end
 
+-- Where to hit someone: Khalil fights the soul, not the body it came out of
+local function hitPoint(root)
+	if root.Parent and root.Parent:GetAttribute("SoulOut") then
+		return root.Position + Vector3.new(0, CONFIG.SoulHeight, 0)
+	end
+	return root.Position
+end
+
 ----------------------------------------------------------------------
 -- Attacking
 ----------------------------------------------------------------------
@@ -2709,8 +2801,17 @@ end
 local function lunge(move, target, inAir)
 	local speed, time = move.Step[1], move.Step[2]
 	local direction = flat(body.root.CFrame.LookVector)
-	if target then
-		local offset = target.Position - body.root.Position
+	if target and move.Circle and target.Parent:GetAttribute("SoulOut") then
+		-- Fly around the soul to a new side and face it from there
+		local point = hitPoint(target)
+		local side = flat(body.root.Position - point)
+		side = side.Magnitude > 0.1 and side.Unit or -direction
+		side = CFrame.Angles(0, math.rad(move.Circle), 0) * side
+		direction = point + side * STOP_DISTANCE - body.root.Position
+		speed = math.min(speed, direction.Magnitude / time)
+		turnTo(-side)
+	elseif target then
+		local offset = hitPoint(target) - body.root.Position
 		if not inAir then
 			offset = flat(offset)
 		end
@@ -2925,6 +3026,13 @@ local function updateLooks()
 				trail.Enabled = swinging
 			end
 		end
+		local puller = Characters.get(model:GetAttribute("SoulOut"))
+		if puller and not look.soul then
+			look.soul = CombatEffects.addSoul(model, puller.AuraColor)
+		elseif not puller and look.soul then
+			look.soul.finish(false)
+			look.soul = nil
+		end
 		local blocking = model:GetAttribute("Blocking") == true
 		if body and model == body.model then
 			blocking = body.blockSent
@@ -2975,6 +3083,19 @@ function onEvent.Field(attacker, position, direction)
 	end
 end
 
+-- Kapri took someone with him: from and to hold { him, them }
+function onEvent.Warp(attacker, from, to)
+	if attacker then
+		local color, glow = colorsOf(attacker)
+		for i = 1, 2 do
+			CombatEffects.blink(from[i], color, glow)
+			CombatEffects.blink(to[i], color, glow)
+		end
+		CombatEffects.streak(from[2], to[2], color)
+		Sounds.play("Blink", to[2])
+	end
+end
+
 -- victims: who each missile is chasing, nil for ones that hit nobody
 function onEvent.Missiles(attacker, moveId, victims)
 	local move = Styles.move(moveId)
@@ -3001,6 +3122,11 @@ function onEvent.Hit(attacker, victim, moveId, result, damage, index)
 	local onMe = body ~= nil and victim == body.model
 	local toward = attackerRoot.Position - root.Position
 	local point = root.Position + (toward.Magnitude > 0.1 and toward.Unit or Vector3.zero) * 1.2 + Vector3.new(0, 0.8, 0)
+	local soul = looks[victim] and looks[victim].soul
+	if soul and result == "Hit" then
+		point = soul.position()
+	end
+	local shown = soul and point or root.Position
 	local color, glow = colorsOf(attacker)
 	local victimColor, victimGlow = colorsOf(victim)
 
@@ -3010,16 +3136,27 @@ function onEvent.Hit(attacker, victim, moveId, result, damage, index)
 		if not armored then
 			local spec = Styles.effect(move, index)
 			local lifted = spec.Hold and spec.Hold[1] > 0 or move.On ~= nil or move.Fx == "Telekinesis" and spec.Hold
-			local thrown = lifted or spec.Launch or spec.Suspend or spec.Slam or spec.Bounce or spec.KnockDown
-			AnimationController.react(victim, thrown and "Launched" or "Hurt", thrown and move.Stun or math.min(move.Stun, 0.35))
+			local thrown = lifted or spec.Warp or spec.Launch or spec.Suspend or spec.Slam or spec.Bounce or spec.KnockDown
+			if spec.Soul or (soul and not spec.Slam) then
+				AnimationController.react(victim, "Limp", move.Stun)
+			else
+				AnimationController.react(victim, thrown and "Launched" or "Hurt", thrown and move.Stun or math.min(move.Stun, 0.35))
+			end
 		end
 		local spec = Styles.effect(move, index)
 		CombatEffects.hit(victim, point, color, glow, move.Heavy and index >= #move.Damages)
 		if move.Fx == "Telekinesis" and spec.Hold then
-			CombatEffects.telekinesis(root, color, glow, spec.Hold[2], spec.Hold[1] == 0)
+			CombatEffects.telekinesis(root, attackerRoot, color, glow, spec.Hold[2], spec.Hold[1] == 0)
 		end
 		if spec.Drain then
-			CombatEffects.soul(victim, color, root.CFrame, attackerRoot.Position)
+			CombatEffects.drain(root.Position, attackerRoot.Position, color)
+		end
+		if soul then
+			local away = root.Position + Vector3.new(0, CONFIG.SoulHeight, 0) - attackerRoot.Position
+			soul.hit(away.Magnitude > 0.1 and away.Unit or Vector3.yAxis, move.Heavy)
+			if spec.Slam then
+				soul.finish(true)
+			end
 		end
 		if spec.Slam then
 			CombatEffects.slam(root, color, glow)
@@ -3046,7 +3183,7 @@ function onEvent.Hit(attacker, victim, moveId, result, damage, index)
 
 	if mine then
 		if damage >= 1 then
-			CombatEffects.number(root.Position, tostring(math.floor(damage * 10 + 0.5) / 10),
+			CombatEffects.number(shown, tostring(math.floor(damage * 10 + 0.5) / 10),
 				onMe and Color3.fromRGB(255, 95, 95) or glow, move.Heavy and 34 or 24)
 		end
 		local words = { Perfect = "PERFECT BLOCK", GuardBreak = "GUARD BREAK", Dodged = "DODGED" }
@@ -3140,6 +3277,9 @@ function CombatController.start()
 		local look = looks[model]
 		if look and look.shield then
 			look.shield:Destroy()
+		end
+		if look and look.soul then
+			look.soul.finish(false)
 		end
 		looks[model] = nil
 	end)
@@ -3749,8 +3889,10 @@ add("StarterPlayerScripts/QuaternityClient/Effects", "CombatEffects", "ModuleScr
 -- Everything you see when fighters clash: sparks, crackling bolts, shockwaves,
 -- shields, blinks and damage numbers. All built from Roblox's own parts.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
+local CONFIG = require(ReplicatedStorage:WaitForChild("Quaternity"):WaitForChild("CombatConfig"))
 local Settings = require(script.Parent.Parent.Settings)
 
 local CombatEffects = {}
@@ -4075,14 +4217,117 @@ function CombatEffects.streak(from, to, glow)
 	end
 end
 
--- Khalil: the victim's soul is pulled out of them towards him
-function CombatEffects.soul(model, color, cframe, toward)
-	ghost(model, color, 0.6, cframe, (toward - cframe.Position) * 0.7 + Vector3.new(0, 1, 0))
-	bolt(cframe.Position, toward, color, 0.5)
+-- Khalil: a soul torn out of its body. It hangs above the body, tied to it by a thread
+-- of light, takes the hits, and goes back in when finish is called.
+function CombatEffects.addSoul(model, color)
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return nil
+	end
+	color = deep(color)
+	local holder = Instance.new("Folder")
+	holder.Name = "Soul"
+	local parts = {} -- { clone, where it sits relative to the root }
+	local function copy(part)
+		local clone = part:Clone()
+		clone:ClearAllChildren()
+		clone.Anchored = true
+		clone.CanCollide = false
+		clone.CanQuery = false
+		clone.CanTouch = false
+		clone.CastShadow = false
+		clone.Material = Enum.Material.Neon
+		clone.Color = color
+		clone.Transparency = 0.35
+		clone.Parent = holder
+		table.insert(parts, { clone, root.CFrame:ToObjectSpace(part.CFrame) })
+		return clone
+	end
+	for _, child in ipairs(model:GetChildren()) do
+		if child:IsA("BasePart") and child ~= root and child.Transparency < 1 then
+			copy(child)
+		elseif child:IsA("Accessory") and child.AccessoryType == Enum.AccessoryType.Hair then
+			local handle = child:FindFirstChild("Handle")
+			if handle then
+				copy(handle)
+			end
+		end
+	end
+	if #parts == 0 then
+		return nil
+	end
+	local a, b = Instance.new("Attachment"), Instance.new("Attachment")
+	local anchor = newPart("SoulThread", root.CFrame, Vector3.one * 0.2)
+	anchor.Transparency = 1
+	a.Parent, b.Parent = anchor, anchor
+	local thread = Instance.new("Beam")
+	thread.Attachment0, thread.Attachment1 = a, b
+	thread.Color = ColorSequence.new(color)
+	thread.Transparency = NumberSequence.new(0.2, 0.5)
+	thread.LightEmission = 0.5
+	thread.FaceCamera = true
+	thread.Width0, thread.Width1 = 0.7, 0.25
+	thread.Parent = anchor
+	anchor.Parent = holder
+	holder.Parent = scene()
+
+	local soul = {}
+	local height, recoil, spin = 0, Vector3.zero, 0
+	local finishing, slammed = false, false
+
+	function soul.hit(direction, heavy)
+		recoil += direction * (heavy and 3 or 1.6)
+		spin = (spin >= 0 and -1 or 1) * (heavy and 0.9 or 0.5)
+	end
+	function soul.finish(slam)
+		finishing = true
+		slammed = slammed or slam
+	end
+	function soul.position()
+		return root.Position + Vector3.new(0, height, 0) + recoil
+	end
+
+	task.spawn(function()
+		local last = os.clock()
+		while root.Parent and holder.Parent do
+			local now = os.clock()
+			local dt = now - last
+			last = now
+			local speed = slammed and 28 or finishing and 9 or 14
+			height += ((finishing and 0 or CONFIG.SoulHeight) - height) * (1 - math.exp(-dt * speed))
+			recoil *= math.exp(-dt * 7)
+			spin *= math.exp(-dt * 6)
+			if finishing and height < 0.6 then
+				break
+			end
+			local sway = math.sin(now * 5) * 0.06
+			local upright = CFrame.new(soul.position()) * root.CFrame.Rotation * CFrame.Angles(0.15 + math.abs(spin), sway + spin, sway)
+			for _, entry in ipairs(parts) do
+				entry[1].CFrame = upright * entry[2]
+			end
+			a.WorldPosition = root.Position
+			b.WorldPosition = upright.Position
+			task.wait()
+		end
+		if slammed and root.Parent then
+			ball(root.Position, color, 6, 0.3, Enum.Material.Neon)
+			crackle(root.Position, color, 8, 6)
+		end
+		holder:Destroy()
+	end)
+	return soul
+end
+
+-- Khalil: energy taken out of someone
+function CombatEffects.drain(from, to, color)
+	for _ = 1, 3 do
+		bolt(from, to, color, 0.5)
+	end
 end
 
 -- Kapri: rings turn around whoever he is holding, or close in on them when he makes a fist
-function CombatEffects.telekinesis(root, color, glow, time, crush)
+-- by: whoever is doing it; his power reaches across to them
+function CombatEffects.telekinesis(root, by, color, glow, time, crush)
 	time = math.min(time, 0.6)
 	local from, to = crush and 5.5 or 2, crush and 1.4 or 3.4
 	color = deep(color)
@@ -4093,6 +4338,8 @@ function CombatEffects.telekinesis(root, color, glow, time, crush)
 	end
 	if crush then
 		crackle(root.Position, glow, 5, 3.5)
+		bolt(by.Position, root.Position, color, 0.5)
+		bolt(by.Position, root.Position, glow, 0.25)
 	end
 end
 

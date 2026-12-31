@@ -24,6 +24,7 @@ return {
 	LaunchTime = 0.3,
 
 	BlinkTime = 0.05, -- teleport and streak attacks arrive this long after pressing
+	SoulHeight = 9, -- how far above its body a pulled-out soul hangs
 	TargetSlack = 6, -- extra studs the server allows on a claimed target, for network delay
 
 	MaxRewind = 0.25, -- how far back (seconds) hits look, to allow for network delay

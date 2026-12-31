@@ -13,6 +13,7 @@
 --   Step        { speed, time } lunge      Passes  the lunge goes through the target
 --   Seek        aims at someone up to this many studs away. They still get hit if they were moved off line
 --   Blink       reappear next to that target: 0 = this side, 180 = behind. Only 0 if they aren't stunned
+--   Circle      flies around to this side (degrees) of a pulled-out soul
 --   Heavy       breaks through armour, hits harder on screen
 --   GuardDamage multiplier against a block      GuardBreak  goes straight through one
 --   Armor       light hits don't interrupt this move        Cooldown  seconds (heavies)
@@ -28,6 +29,8 @@
 --   Suspend     both stay in the air             Slam    driven into the ground (Follow: attacker too)
 --   Carry       { speed, seconds } dragged along by the attacker
 --   Bounce      flung away at this speed into a force field that throws them back
+--   Soul        their soul is pulled up out of the body; the attacker flies up after it
+--   Warp        { right, up, forward } attacker and victim teleport there together, Gap studs apart
 --   Drain       the attacker heals this much
 
 local Poses = require(script.Parent.Poses)

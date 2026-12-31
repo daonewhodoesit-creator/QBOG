@@ -44,13 +44,20 @@ function Outfits.describe(def)
 	return description
 end
 
--- Recolours clothes that have a Tint. Call after the character has loaded.
+-- Recolours clothes that have a Tint and moves hair that has an offset. Call after the character has loaded.
 function Outfits.tint(character, def)
 	local tints = {
 		[Enum.AccessoryType.Pants] = def.Outfit.Pants.Tint,
 		[Enum.AccessoryType[def.Outfit.Shirt.Type]] = def.Outfit.Shirt.Tint,
 	}
 	for _, accessory in ipairs(character:GetChildren()) do
+		local offset = def.Outfit.HairOffset
+		if offset and accessory:IsA("Accessory") and accessory.AccessoryType == Enum.AccessoryType.Hair then
+			local attachment = accessory:FindFirstChild("HairAttachment", true)
+			if attachment then
+				attachment.CFrame *= CFrame.new(-offset)
+			end
+		end
 		local tint = accessory:IsA("Accessory") and tints[accessory.AccessoryType]
 		local handle = tint and accessory:FindFirstChild("Handle")
 		local surface = handle and handle:FindFirstChildOfClass("SurfaceAppearance")

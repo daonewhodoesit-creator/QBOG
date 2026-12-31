@@ -236,6 +236,45 @@ local PERFECT_BLOCK = {
 	end,
 }
 
+-- A pulled-out soul goes back when its body is let go
+local function setSoul(fighter, puller)
+	if fighter.soulOut ~= puller then
+		fighter.soulOut = puller
+		fighter.model:SetAttribute("SoulOut", puller)
+	end
+end
+
+-- Both of them vanish and reappear together, stopping short of walls.
+local function warp(attacker, victim, spec)
+	local x, y, z = spec.Warp[1], spec.Warp[2], spec.Warp[3]
+	local facing = CFrame.lookAt(Vector3.zero, directionBetween(attacker, victim))
+	local fromAttacker, fromVictim = attacker.root.Position, victim.root.Position
+	local travel = facing:VectorToWorldSpace(Vector3.new(x, y, -z))
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.RespectCanCollide = true
+	local ignore = {}
+	for model in pairs(fighters) do
+		table.insert(ignore, model)
+	end
+	params.FilterDescendantsInstances = ignore
+	local wall = workspace:Raycast(fromVictim, travel, params)
+	if wall then
+		travel = travel.Unit * math.max(0, (wall.Position - fromVictim).Magnitude - 4)
+	end
+	local to = fromVictim + travel
+	local gap = facing.LookVector * -(spec.Gap or 4)
+	if workspace:Raycast(to, gap, params) then
+		gap = -gap -- no room on this side of them
+	end
+	moveTo(victim, CFrame.lookAt(to, to + gap))
+	moveTo(attacker, CFrame.lookAt(to + gap, to))
+	attacker.holdStamp = nil
+	push(victim, Vector3.zero, CONFIG.SuspendTime + 0.2, true)
+	push(attacker, Vector3.zero, CONFIG.SuspendTime + 0.2, true)
+	broadcast(to, nil, "Warp", attacker.model, { fromAttacker, fromVictim }, { to + gap, to })
+end
+
 -- What one hit does to where people are. spec comes from Styles.effect.
 local function knockBack(attacker, victim, spec, direction)
 	local forward = flat(attacker.root.CFrame.LookVector)
@@ -247,7 +286,19 @@ local function knockBack(attacker, victim, spec, direction)
 			attacker.followed = true
 			pushThenHold(attacker, up, CONFIG.LaunchTime, CONFIG.SuspendTime)
 		end
+	elseif spec.Warp then
+		warp(attacker, victim, spec)
+	elseif spec.Soul then
+		push(victim, Vector3.zero, 1, true)
+		if not attacker.followed then
+			attacker.followed = true
+			pushThenHold(attacker, Vector3.new(0, CONFIG.SoulHeight / 0.2, 0), 0.2, CONFIG.SuspendTime)
+		end
 	elseif spec.Hold then
+		if attacker.chainInAir then
+			attacker.holdStamp = nil
+			push(attacker, Vector3.zero, math.max(spec.Hold[2], CONFIG.SuspendTime), true)
+		end
 		local height, time = spec.Hold[1], spec.Hold[2]
 		if height > 0 then
 			pushThenHold(victim, Vector3.new(0, height / 0.12, 0), 0.12, time)
@@ -277,7 +328,7 @@ local function knockBack(attacker, victim, spec, direction)
 		end
 	elseif spec.Suspend then
 		attacker.holdStamp = nil
-		push(victim, direction * 3, CONFIG.SuspendTime, true)
+		push(victim, victim.soulOut and Vector3.zero or direction * 3, CONFIG.SuspendTime, true)
 		push(attacker, direction * 3, CONFIG.SuspendTime, true)
 	elseif (spec.Push or 0) > 0 or (spec.Lift or 0) > 0 then
 		local lift = spec.Lift or 0
@@ -346,8 +397,14 @@ local function resolveHit(attacker, victim, move, index)
 	end
 	victim.comboHits = now - victim.stunnedAt > CONFIG.ComboGap and 1 or victim.comboHits + 1
 	stun(victim, move.Stun)
+	if spec.Soul then
+		setSoul(victim, attacker.style.Id)
+	elseif not (spec.Suspend or spec.Hold) then
+		setSoul(victim, nil)
+	end
 	knockBack(attacker, victim, spec, directionBetween(attacker, victim))
 	if spec.KnockDown or victim.comboHits >= CONFIG.MaxComboHits then
+		setSoul(victim, nil)
 		victim.comboHits = 0
 		victim.protectedUntil = now + CONFIG.WakeUpProtection
 	end
@@ -522,7 +579,11 @@ local function update(dt)
 		Hitbox.record(fighter, now)
 		if fighter.stunnedUntil > 0 and now >= fighter.stunnedUntil then
 			fighter.stunnedUntil = 0
+			setSoul(fighter, nil)
 			model:SetAttribute("Stunned", false)
+		end
+		if fighter.soulOut and fighter.humanoid.Health <= 0 then
+			setSoul(fighter, nil)
 		end
 		if fighter.guard < fighter.style.Guard and not fighter.blocking and now >= fighter.guardRegenAt then
 			setGuard(fighter, fighter.guard + CONFIG.GuardRegen * dt)

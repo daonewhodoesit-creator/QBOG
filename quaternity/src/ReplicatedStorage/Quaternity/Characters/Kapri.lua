@@ -13,8 +13,9 @@ return {
 	Outfit = {
 		Skin = Color3.fromRGB(141, 92, 62),
 		Height = 1,
-		Head = 82091261665706,
+		Head = 122477598414075,
 		Hair = 101855779402429,
+		HairOffset = Vector3.new(0, 0.16, 0.3), -- up and back, off his face
 		Shirt = { Id = 80799301666486, Type = "Shirt" },
 		Pants = { Id = 108472550347919, Tint = Color3.fromRGB(245, 236, 220) },
 	},

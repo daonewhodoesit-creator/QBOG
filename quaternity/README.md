@@ -143,11 +143,12 @@ Each combo is built from that character's powers and how they fight in the book.
 
 | | Light chain | Air | Heavy | Perfect block |
 |---|---|---|---|---|
-| Kapri | Teleports in with a kick, teleports behind, freezes them in midair, crushes them with a closing fist, slams them down | Teleport kick, teleport strike, then drives them into the ground | Freezes them from 20 studs, then hurls them | Freezes the attacker in midair |
+| Kapri | Teleports around them hitting face, back, ribs and legs, then teleports both of them into the sky and carries on up there | Teleport kick, teleports them across the sky and crushes them from a distance, teleport strike, does it again the other way, hurls them down | Freezes them from 20 studs, then hurls them | Freezes the attacker in midair |
 | Amani | Four hits from four sides, a 5-punch barrage, then grabs them and drags them at full speed | Four hits from four sides, axe kick | Rush straight through, hitting 3 times | Slips behind the attacker |
-| Khalil | Two soul-charged hooks, a knee, pulls their soul out (heals 4), then throws them far | 5 hits with a soul pull (heals 3) and a spirit blast, the longest air combo | Soul bomb that splits into 5 homing pieces shared between everyone in front | Absorbs the hit and heals 10 |
+| Khalil | Two hooks, a knee, then tears the soul out of their body (heals 4) and flies up to fight it | Hits the soul from every side, a 5-hit barrage, then blasts it back down into the body | Soul bomb that splits into 5 homing pieces shared between everyone in front | Absorbs the hit and heals 10 |
 | Jeremiah | Two wide claw swipes, a punch into a force field that bounces them back, then both fists from above | Two claws, then smashes them down | Grabs, lifts and slams: can't be flinched, breaks guards | Force field bursts and throws everyone back |
 
+- Keep holding attack: Kapri's and Khalil's ground combos lead straight into their air combos. Hits on a pulled-out soul hurt its owner, and it goes back when the combo ends.
 - Teleports and streaks only reach a blind spot when the target is already stunned. A raised guard is met head on, so blocking works.
 - Raising your guard turns you to the nearest fighter. Blocking stops hits from the front (Jeremiah's force field covers every side) but drains the white guard bar. An empty guard breaks.
 - Dashing dodges attacks for 0.22 s and drops your block.
