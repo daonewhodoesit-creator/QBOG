@@ -10,8 +10,8 @@ local random = Random.new()
 
 -- shape: { Bolts, Segments, Radius, Bottom, Top, Core, Glow, Range }
 --   Core/Glow = line widths, Range = how far away (studs) it is still drawn
-EnergyAura.FIGHTER = { Bolts = 5, Segments = 5, Radius = 2.1, Bottom = -2.9, Top = 2.8, Core = 0.09, Glow = 0.5, Range = 120 }
-EnergyAura.GEM = { Bolts = 7, Segments = 6, Radius = 5.6, Bottom = -5.5, Top = 5.5, Core = 0.22, Glow = 1.3, Range = 260 }
+EnergyAura.FIGHTER = { Bolts = 5, Segments = 8, Radius = 2.1, Bottom = -2.9, Top = 2.8, Core = 0.09, Glow = 0.32, Range = 120 }
+EnergyAura.GEM = { Bolts = 7, Segments = 8, Radius = 5.6, Bottom = -5.5, Top = 5.5, Core = 0.22, Glow = 0.8, Range = 260 }
 
 -- part: what it surrounds. Bolts always rise straight up, even if the part is tilted.
 function EnergyAura.new(part, auraColor, glowColor, shape)
@@ -50,7 +50,7 @@ function EnergyAura.new(part, auraColor, glowColor, shape)
 				b.Parent = folder
 				return b
 			end
-			bolt.cores[i] = beam("Core", glowColor, shape.Core, 1)
+			bolt.cores[i] = beam("Core", glowColor:Lerp(auraColor, 0.25), shape.Core, 1)
 			bolt.glows[i] = beam("Glow", auraColor, shape.Glow, 0.6)
 		end
 		table.insert(self.bolts, bolt)
@@ -70,7 +70,7 @@ local function strike(self, bolt, calm)
 	local strength = random:NextNumber(0.6, 1.25)
 	for i, point in ipairs(bolt.points) do
 		local t = (i - 1) / shape.Segments
-		local a = angle + turn * t + random:NextNumber(-0.25, 0.25)
+		local a = angle + turn * t + random:NextNumber(-0.22, 0.22)
 		local r = shape.Radius * random:NextNumber(0.72, 1.15)
 		local y = from + (to - from) * t + random:NextNumber(-0.07, 0.07) * height
 		point.Position = self.upright * Vector3.new(math.cos(a) * r, y, math.sin(a) * r)
@@ -114,7 +114,7 @@ function EnergyAura:update(dt, low, calm)
 			end
 			local fade = (bolt.age / bolt.life) ^ 2
 			local core = NumberSequence.new(fade)
-			local glow = NumberSequence.new(0.55 + 0.45 * fade)
+			local glow = NumberSequence.new(0.6 + 0.4 * fade)
 			for i, beam in ipairs(bolt.cores) do
 				beam.Transparency = core
 				bolt.glows[i].Transparency = glow

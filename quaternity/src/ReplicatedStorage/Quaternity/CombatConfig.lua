@@ -15,6 +15,8 @@ return {
 	BlockSpeed = 0.35, -- share of normal movement speed
 
 	DodgeTime = 0.22, -- attacks pass through you this long after a dash starts
+	MaxComboHits = 16, -- the hit that reaches this frees the victim, so no combo is endless
+	ComboGap = 0.5, -- seconds of freedom that end a combo
 	WakeUpProtection = 1.1, -- after being knocked away or slammed
 
 	SuspendTime = 0.55, -- how long an air hit holds both fighters up

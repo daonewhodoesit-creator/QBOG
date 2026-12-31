@@ -52,10 +52,12 @@ function CombatService.register(model, styleId, session)
 		blockEnd = 0,
 		perfectReady = false,
 		stunnedUntil = 0,
+		stunnedAt = 0, -- when the last stun ran out
 		busyUntil = 0,
 		armorUntil = 0,
 		dodgeUntil = 0,
 		protectedUntil = 0,
+		comboHits = 0, -- taken in a row without a real chance to act
 		heavyReadyAt = 0,
 		chainIndex = 0,
 		chainUntil = 0,
@@ -174,6 +176,7 @@ local function stun(fighter, duration)
 	fighter.action += 1 -- cancels whatever they were doing
 	fighter.chainIndex = 0
 	fighter.stunnedUntil = math.max(fighter.stunnedUntil, now + duration)
+	fighter.stunnedAt = fighter.stunnedUntil
 	fighter.armorUntil = 0
 	CombatService.setBlocking(fighter, false)
 	setBusy(fighter, now)
@@ -293,9 +296,11 @@ local function resolveHit(attacker, victim, move)
 	if armored then
 		return
 	end
+	victim.comboHits = now - victim.stunnedAt > CONFIG.ComboGap and 1 or victim.comboHits + 1
 	stun(victim, move.Stun)
 	knockBack(attacker, victim, move, directionBetween(attacker, victim))
-	if move.KnockDown then
+	if move.KnockDown or victim.comboHits >= CONFIG.MaxComboHits then
+		victim.comboHits = 0
 		victim.protectedUntil = now + CONFIG.WakeUpProtection
 	end
 	if move.Blink then

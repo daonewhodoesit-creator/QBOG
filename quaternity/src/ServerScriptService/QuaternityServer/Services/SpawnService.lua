@@ -3,11 +3,11 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local ServerStorage = game:GetService("ServerStorage")
 
 local Quaternity = ReplicatedStorage.Quaternity
 local GameConfig = require(Quaternity.GameConfig)
 local Characters = require(Quaternity.Characters)
+local Outfits = require(script.Parent.Parent.Outfits)
 local SessionService = require(script.Parent.SessionService)
 local CombatService = require(script.Parent.CombatService)
 local MovementService = require(script.Parent.MovementService)
@@ -15,23 +15,13 @@ local WorldService = require(script.Parent.WorldService)
 
 local SpawnService = {}
 
--- Optional looks: put a HumanoidDescription named after a character in
--- ServerStorage.QuaternityOutfits to dress them. Without one, players keep
--- their own Roblox avatar.
-local function getOutfit(characterId)
-	local folder = ServerStorage:FindFirstChild("QuaternityOutfits")
-	local outfit = folder and folder:FindFirstChild(characterId)
-	return outfit and outfit:IsA("HumanoidDescription") and outfit or nil
-end
-
-local function loadCharacter(player, characterId)
-	local outfit = getOutfit(characterId)
+local function loadCharacter(player, def)
 	for attempt = 1, GameConfig.Spawn.LoadAttempts do
 		local ok, err = pcall(function()
-			if outfit then
-				player:LoadCharacterWithHumanoidDescriptionAsync(outfit)
+			if attempt < GameConfig.Spawn.LoadAttempts then
+				player:LoadCharacterWithHumanoidDescriptionAsync(Outfits.describe(def))
 			else
-				player:LoadCharacterAsync()
+				player:LoadCharacterAsync() -- the outfit won't load, so play as your own avatar
 			end
 		end)
 		if player.Parent ~= Players then
@@ -77,7 +67,7 @@ function SpawnService.spawn(session)
 	end
 	player.RespawnLocation = WorldService.pickSpawn()
 
-	local character = loadCharacter(player, def.Id)
+	local character = loadCharacter(player, def)
 	if not SessionService.get(player) then
 		return false
 	end
@@ -93,6 +83,8 @@ function SpawnService.spawn(session)
 	humanoid.UseJumpPower = false
 	humanoid.JumpHeight = def.Movement.JumpHeight
 	humanoid.WalkSpeed = def.Movement.WalkSpeed
+
+	Outfits.tint(character, def)
 
 	player.ReplicationFocus = nil -- stream the map around the character again
 	SessionService.setState(session, "Alive")

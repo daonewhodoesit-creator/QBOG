@@ -9,6 +9,15 @@ return {
 	GlowColor = Color3.fromRGB(190, 255, 255),
 	Ratings = { Speed = 5, Power = 2, Control = 3, Air = 2 },
 
+	-- From the book cover: short freeforms, white long-sleeve, black pants. The tallest
+	Outfit = {
+		Skin = Color3.fromRGB(150, 98, 66),
+		Height = 1.05,
+		Hair = 133633767344128,
+		Shirt = { Id = 74463922939837, Type = "Shirt" },
+		Pants = { Id = 139409489614951 },
+	},
+
 	MaxHealth = 90,
 	Movement = {
 		-- Low acceleration to a very high top speed, so running in a line builds momentum.

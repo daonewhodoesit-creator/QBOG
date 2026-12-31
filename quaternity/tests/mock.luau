@@ -426,6 +426,14 @@ function methods.CreateHumanoidModelFromDescriptionAsync()
 end
 
 Mock.failLoads = 0
+function methods.SetAccessories(self, list)
+	raw[self].values.accessories = list
+end
+function methods.LoadCharacterWithHumanoidDescriptionAsync(player, description)
+	assert(#raw[description].values.accessories == 2)
+	Mock.lastOutfit = description
+	player:LoadCharacterAsync()
+end
 function methods.LoadCharacterAsync(player)
 	task.wait(0.1)
 	if Mock.failLoads > 0 then

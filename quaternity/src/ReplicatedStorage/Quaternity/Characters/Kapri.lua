@@ -9,6 +9,15 @@ return {
 	GlowColor = Color3.fromRGB(190, 150, 255),
 	Ratings = { Speed = 3, Power = 3, Control = 5, Air = 3 }, -- out of 5, shown on the select screen
 
+	-- From the book cover: brown skin, shoulder-length locs, charcoal tee, cream sweatpants
+	Outfit = {
+		Skin = Color3.fromRGB(141, 92, 62),
+		Height = 1,
+		Hair = 101855779402429,
+		Shirt = { Id = 80799301666486, Type = "Shirt" },
+		Pants = { Id = 108472550347919, Tint = Color3.fromRGB(245, 236, 220) },
+	},
+
 	MaxHealth = 100,
 	Movement = {
 		-- Short, sharp repositioning: the quickest dash in the game to start and stop.

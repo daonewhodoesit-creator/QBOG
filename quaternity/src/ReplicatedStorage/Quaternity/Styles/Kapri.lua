@@ -9,7 +9,7 @@ return {
 		{ Damage = 4, Hits = { 0.13 }, Length = 0.36, Range = 12, Stun = 0.6, Push = 4, Swings = { { "FlickWindR", "FlickR" } } },
 		{ Damage = 4, Hits = { 0.13 }, Length = 0.36, Range = 12, Stun = 0.6, Push = 4, Swings = { { "FlickWindL", "FlickL" } } },
 		{ Damage = 4, Hits = { 0.15 }, Length = 0.4, Range = 12, Width = 10, Stun = 0.7, Push = 4, Swings = { { "SweepWind", "Sweep" } } },
-		{ Damage = 7, Hits = { 0.18 }, Length = 0.7, Range = 13, Stun = 0.9, Push = 0, Blink = true, Swings = { { "LiftWind", "PressDown" } } },
+		{ Damage = 7, Hits = { 0.18 }, Length = 0.7, Range = 13, Stun = 0.9, Push = 0, Blink = true, KnockDown = true, Swings = { { "LiftWind", "PressDown" } } },
 	},
 	Launcher = { Damage = 6, Hits = { 0.18 }, Length = 0.45, Range = 13, Stun = 1.1, Launch = true, Swings = { { "LiftWind", "Lift" } } },
 	Air = {

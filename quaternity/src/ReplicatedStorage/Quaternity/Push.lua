@@ -30,6 +30,10 @@ function Push.apply(root, name, velocity, duration, controlHeight)
 	push.MaxAxesForce = Vector3.new(FORCE, controlHeight and FORCE or 0, FORCE)
 	push.Parent = root
 	task.delay(duration, function()
+		if name == "Knockback" and push.Parent then
+			local v = root.AssemblyLinearVelocity -- slide to a stop instead of flying on
+			root.AssemblyLinearVelocity = Vector3.new(v.X * 0.35, v.Y, v.Z * 0.35)
+		end
 		push:Destroy()
 	end)
 	return push

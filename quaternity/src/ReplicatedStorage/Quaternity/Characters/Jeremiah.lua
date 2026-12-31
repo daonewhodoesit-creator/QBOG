@@ -9,6 +9,15 @@ return {
 	GlowColor = Color3.fromRGB(255, 110, 90),
 	Ratings = { Speed = 3, Power = 5, Control = 2, Air = 4 },
 
+	-- From the book cover: cornrows to the back, black tee, dark blue jeans
+	Outfit = {
+		Skin = Color3.fromRGB(120, 76, 52),
+		Height = 1.02,
+		Hair = 6983893148,
+		Shirt = { Id = 9178097630, Type = "TShirt" },
+		Pants = { Id = 84553618120523 },
+	},
+
 	MaxHealth = 120,
 	Movement = {
 		-- A long, heavy lunge with the longest recovery.

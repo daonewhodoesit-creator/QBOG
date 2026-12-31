@@ -80,6 +80,15 @@ return {
 	GlowColor = Color3.fromRGB(190, 255, 255),
 	Ratings = { Speed = 5, Power = 2, Control = 3, Air = 2 },
 
+	-- From the book cover: short freeforms, white long-sleeve, black pants. The tallest
+	Outfit = {
+		Skin = Color3.fromRGB(150, 98, 66),
+		Height = 1.05,
+		Hair = 133633767344128,
+		Shirt = { Id = 74463922939837, Type = "Shirt" },
+		Pants = { Id = 139409489614951 },
+	},
+
 	MaxHealth = 90,
 	Movement = {
 		-- Low acceleration to a very high top speed, so running in a line builds momentum.
@@ -107,6 +116,15 @@ return {
 	AuraColor = Color3.fromRGB(165, 20, 32), -- dark red
 	GlowColor = Color3.fromRGB(255, 110, 90),
 	Ratings = { Speed = 3, Power = 5, Control = 2, Air = 4 },
+
+	-- From the book cover: cornrows to the back, black tee, dark blue jeans
+	Outfit = {
+		Skin = Color3.fromRGB(120, 76, 52),
+		Height = 1.02,
+		Hair = 6983893148,
+		Shirt = { Id = 9178097630, Type = "TShirt" },
+		Pants = { Id = 84553618120523 },
+	},
 
 	MaxHealth = 120,
 	Movement = {
@@ -136,6 +154,15 @@ return {
 	GlowColor = Color3.fromRGB(190, 150, 255),
 	Ratings = { Speed = 3, Power = 3, Control = 5, Air = 3 }, -- out of 5, shown on the select screen
 
+	-- From the book cover: brown skin, shoulder-length locs, charcoal tee, cream sweatpants
+	Outfit = {
+		Skin = Color3.fromRGB(141, 92, 62),
+		Height = 1,
+		Hair = 101855779402429,
+		Shirt = { Id = 80799301666486, Type = "Shirt" },
+		Pants = { Id = 108472550347919, Tint = Color3.fromRGB(245, 236, 220) },
+	},
+
 	MaxHealth = 100,
 	Movement = {
 		-- Short, sharp repositioning: the quickest dash in the game to start and stop.
@@ -163,6 +190,15 @@ return {
 	AuraColor = Color3.fromRGB(130, 235, 140), -- light green
 	GlowColor = Color3.fromRGB(215, 255, 215),
 	Ratings = { Speed = 3, Power = 3, Control = 4, Air = 5 },
+
+	-- From the book cover: round afro, rust-brown tee, dark grey pants. The youngest
+	Outfit = {
+		Skin = Color3.fromRGB(112, 70, 48),
+		Height = 0.95,
+		Hair = 84550084520428,
+		Shirt = { Id = 9112474888, Type = "TShirt", Tint = Color3.fromRGB(165, 80, 45) },
+		Pants = { Id = 77213819228565 },
+	},
 
 	MaxHealth = 95,
 	Movement = {
@@ -198,6 +234,8 @@ return {
 	BlockSpeed = 0.35, -- share of normal movement speed
 
 	DodgeTime = 0.22, -- attacks pass through you this long after a dash starts
+	MaxComboHits = 16, -- the hit that reaches this frees the victim, so no combo is endless
+	ComboGap = 0.5, -- seconds of freedom that end a combo
 	WakeUpProtection = 1.1, -- after being knocked away or slammed
 
 	SuspendTime = 0.55, -- how long an air hit holds both fighters up
@@ -419,6 +457,10 @@ function Push.apply(root, name, velocity, duration, controlHeight)
 	push.MaxAxesForce = Vector3.new(FORCE, controlHeight and FORCE or 0, FORCE)
 	push.Parent = root
 	task.delay(duration, function()
+		if name == "Knockback" and push.Parent then
+			local v = root.AssemblyLinearVelocity -- slide to a stop instead of flying on
+			root.AssemblyLinearVelocity = Vector3.new(v.X * 0.35, v.Y, v.Z * 0.35)
+		end
 		push:Destroy()
 	end)
 	return push
@@ -602,7 +644,7 @@ return {
 		{ Damage = 4, Hits = { 0.13 }, Length = 0.36, Range = 12, Stun = 0.6, Push = 4, Swings = { { "FlickWindR", "FlickR" } } },
 		{ Damage = 4, Hits = { 0.13 }, Length = 0.36, Range = 12, Stun = 0.6, Push = 4, Swings = { { "FlickWindL", "FlickL" } } },
 		{ Damage = 4, Hits = { 0.15 }, Length = 0.4, Range = 12, Width = 10, Stun = 0.7, Push = 4, Swings = { { "SweepWind", "Sweep" } } },
-		{ Damage = 7, Hits = { 0.18 }, Length = 0.7, Range = 13, Stun = 0.9, Push = 0, Blink = true, Swings = { { "LiftWind", "PressDown" } } },
+		{ Damage = 7, Hits = { 0.18 }, Length = 0.7, Range = 13, Stun = 0.9, Push = 0, Blink = true, KnockDown = true, Swings = { { "LiftWind", "PressDown" } } },
 	},
 	Launcher = { Damage = 6, Hits = { 0.18 }, Length = 0.45, Range = 13, Stun = 1.1, Launch = true, Swings = { { "LiftWind", "Lift" } } },
 	Air = {
@@ -754,6 +796,71 @@ end
 return Hitbox
 ]====])
 
+add("ServerScriptService/QuaternityServer", "Outfits", "ModuleScript", [====[
+-- ServerScriptService.QuaternityServer.Outfits (ModuleScript)
+-- Turns each character's Outfit (Quaternity.Characters) into a Roblox avatar.
+-- The hair and clothes are public avatar items from the Roblox catalog, used by id.
+-- To replace a whole look, put a HumanoidDescription named after the character in
+-- ServerStorage.QuaternityOutfits.
+
+local ServerStorage = game:GetService("ServerStorage")
+
+local Outfits = {}
+
+-- Roblox's own slim body
+local BODY = { Torso = 376532000, LeftArm = 376530220, RightArm = 376531012, LeftLeg = 376531300, RightLeg = 376531703 }
+local SKIN_PARTS = { "HeadColor", "TorsoColor", "LeftArmColor", "RightArmColor", "LeftLegColor", "RightLegColor" }
+
+local cache = {}
+
+function Outfits.describe(def)
+	local folder = ServerStorage:FindFirstChild("QuaternityOutfits")
+	local custom = folder and folder:FindFirstChild(def.Id)
+	if custom and custom:IsA("HumanoidDescription") then
+		return custom
+	end
+	if cache[def.Id] then
+		return cache[def.Id]
+	end
+	local outfit = def.Outfit
+	local description = Instance.new("HumanoidDescription")
+	for _, part in ipairs(SKIN_PARTS) do
+		description[part] = outfit.Skin
+	end
+	for part, id in pairs(BODY) do
+		description[part] = id
+	end
+	description.HairAccessory = tostring(outfit.Hair)
+	description.HeightScale = outfit.Height
+	description.BodyTypeScale = 1
+	description.ProportionScale = 0.6
+	description:SetAccessories({
+		{ Order = 1, AssetId = outfit.Pants.Id, AccessoryType = Enum.AccessoryType.Pants, IsLayered = true },
+		{ Order = 2, AssetId = outfit.Shirt.Id, AccessoryType = Enum.AccessoryType[outfit.Shirt.Type], IsLayered = true },
+	}, false)
+	cache[def.Id] = description
+	return description
+end
+
+-- Recolours clothes that have a Tint. Call after the character has loaded.
+function Outfits.tint(character, def)
+	local tints = {
+		[Enum.AccessoryType.Pants] = def.Outfit.Pants.Tint,
+		[Enum.AccessoryType[def.Outfit.Shirt.Type]] = def.Outfit.Shirt.Tint,
+	}
+	for _, accessory in ipairs(character:GetChildren()) do
+		local tint = accessory:IsA("Accessory") and tints[accessory.AccessoryType]
+		local handle = tint and accessory:FindFirstChild("Handle")
+		local surface = handle and handle:FindFirstChildOfClass("SurfaceAppearance")
+		if surface then
+			surface.Color = tint
+		end
+	end
+end
+
+return Outfits
+]====])
+
 add("ServerScriptService/QuaternityServer", "RateLimiter", "ModuleScript", [====[
 -- ServerScriptService.QuaternityServer.RateLimiter (ModuleScript)
 -- Per-player minimum time between requests.
@@ -891,10 +998,12 @@ function CombatService.register(model, styleId, session)
 		blockEnd = 0,
 		perfectReady = false,
 		stunnedUntil = 0,
+		stunnedAt = 0, -- when the last stun ran out
 		busyUntil = 0,
 		armorUntil = 0,
 		dodgeUntil = 0,
 		protectedUntil = 0,
+		comboHits = 0, -- taken in a row without a real chance to act
 		heavyReadyAt = 0,
 		chainIndex = 0,
 		chainUntil = 0,
@@ -1013,6 +1122,7 @@ local function stun(fighter, duration)
 	fighter.action += 1 -- cancels whatever they were doing
 	fighter.chainIndex = 0
 	fighter.stunnedUntil = math.max(fighter.stunnedUntil, now + duration)
+	fighter.stunnedAt = fighter.stunnedUntil
 	fighter.armorUntil = 0
 	CombatService.setBlocking(fighter, false)
 	setBusy(fighter, now)
@@ -1132,9 +1242,11 @@ local function resolveHit(attacker, victim, move)
 	if armored then
 		return
 	end
+	victim.comboHits = now - victim.stunnedAt > CONFIG.ComboGap and 1 or victim.comboHits + 1
 	stun(victim, move.Stun)
 	knockBack(attacker, victim, move, directionBetween(attacker, victim))
-	if move.KnockDown then
+	if move.KnockDown or victim.comboHits >= CONFIG.MaxComboHits then
+		victim.comboHits = 0
 		victim.protectedUntil = now + CONFIG.WakeUpProtection
 	end
 	if move.Blink then
@@ -1635,11 +1747,11 @@ add("ServerScriptService/QuaternityServer/Services", "SpawnService", "ModuleScri
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local ServerStorage = game:GetService("ServerStorage")
 
 local Quaternity = ReplicatedStorage.Quaternity
 local GameConfig = require(Quaternity.GameConfig)
 local Characters = require(Quaternity.Characters)
+local Outfits = require(script.Parent.Parent.Outfits)
 local SessionService = require(script.Parent.SessionService)
 local CombatService = require(script.Parent.CombatService)
 local MovementService = require(script.Parent.MovementService)
@@ -1647,23 +1759,13 @@ local WorldService = require(script.Parent.WorldService)
 
 local SpawnService = {}
 
--- Optional looks: put a HumanoidDescription named after a character in
--- ServerStorage.QuaternityOutfits to dress them. Without one, players keep
--- their own Roblox avatar.
-local function getOutfit(characterId)
-	local folder = ServerStorage:FindFirstChild("QuaternityOutfits")
-	local outfit = folder and folder:FindFirstChild(characterId)
-	return outfit and outfit:IsA("HumanoidDescription") and outfit or nil
-end
-
-local function loadCharacter(player, characterId)
-	local outfit = getOutfit(characterId)
+local function loadCharacter(player, def)
 	for attempt = 1, GameConfig.Spawn.LoadAttempts do
 		local ok, err = pcall(function()
-			if outfit then
-				player:LoadCharacterWithHumanoidDescriptionAsync(outfit)
+			if attempt < GameConfig.Spawn.LoadAttempts then
+				player:LoadCharacterWithHumanoidDescriptionAsync(Outfits.describe(def))
 			else
-				player:LoadCharacterAsync()
+				player:LoadCharacterAsync() -- the outfit won't load, so play as your own avatar
 			end
 		end)
 		if player.Parent ~= Players then
@@ -1709,7 +1811,7 @@ function SpawnService.spawn(session)
 	end
 	player.RespawnLocation = WorldService.pickSpawn()
 
-	local character = loadCharacter(player, def.Id)
+	local character = loadCharacter(player, def)
 	if not SessionService.get(player) then
 		return false
 	end
@@ -1725,6 +1827,8 @@ function SpawnService.spawn(session)
 	humanoid.UseJumpPower = false
 	humanoid.JumpHeight = def.Movement.JumpHeight
 	humanoid.WalkSpeed = def.Movement.WalkSpeed
+
+	Outfits.tint(character, def)
 
 	player.ReplicationFocus = nil -- stream the map around the character again
 	SessionService.setState(session, "Alive")
@@ -3603,8 +3707,8 @@ local random = Random.new()
 
 -- shape: { Bolts, Segments, Radius, Bottom, Top, Core, Glow, Range }
 --   Core/Glow = line widths, Range = how far away (studs) it is still drawn
-EnergyAura.FIGHTER = { Bolts = 5, Segments = 5, Radius = 2.1, Bottom = -2.9, Top = 2.8, Core = 0.09, Glow = 0.5, Range = 120 }
-EnergyAura.GEM = { Bolts = 7, Segments = 6, Radius = 5.6, Bottom = -5.5, Top = 5.5, Core = 0.22, Glow = 1.3, Range = 260 }
+EnergyAura.FIGHTER = { Bolts = 5, Segments = 8, Radius = 2.1, Bottom = -2.9, Top = 2.8, Core = 0.09, Glow = 0.32, Range = 120 }
+EnergyAura.GEM = { Bolts = 7, Segments = 8, Radius = 5.6, Bottom = -5.5, Top = 5.5, Core = 0.22, Glow = 0.8, Range = 260 }
 
 -- part: what it surrounds. Bolts always rise straight up, even if the part is tilted.
 function EnergyAura.new(part, auraColor, glowColor, shape)
@@ -3643,7 +3747,7 @@ function EnergyAura.new(part, auraColor, glowColor, shape)
 				b.Parent = folder
 				return b
 			end
-			bolt.cores[i] = beam("Core", glowColor, shape.Core, 1)
+			bolt.cores[i] = beam("Core", glowColor:Lerp(auraColor, 0.25), shape.Core, 1)
 			bolt.glows[i] = beam("Glow", auraColor, shape.Glow, 0.6)
 		end
 		table.insert(self.bolts, bolt)
@@ -3663,7 +3767,7 @@ local function strike(self, bolt, calm)
 	local strength = random:NextNumber(0.6, 1.25)
 	for i, point in ipairs(bolt.points) do
 		local t = (i - 1) / shape.Segments
-		local a = angle + turn * t + random:NextNumber(-0.25, 0.25)
+		local a = angle + turn * t + random:NextNumber(-0.22, 0.22)
 		local r = shape.Radius * random:NextNumber(0.72, 1.15)
 		local y = from + (to - from) * t + random:NextNumber(-0.07, 0.07) * height
 		point.Position = self.upright * Vector3.new(math.cos(a) * r, y, math.sin(a) * r)
@@ -3707,7 +3811,7 @@ function EnergyAura:update(dt, low, calm)
 			end
 			local fade = (bolt.age / bolt.life) ^ 2
 			local core = NumberSequence.new(fade)
-			local glow = NumberSequence.new(0.55 + 0.45 * fade)
+			local glow = NumberSequence.new(0.6 + 0.4 * fade)
 			for i, beam in ipairs(bolt.cores) do
 				beam.Transparency = core
 				bolt.glows[i].Transparency = glow

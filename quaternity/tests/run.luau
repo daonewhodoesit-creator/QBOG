@@ -115,13 +115,14 @@ test("picking Amani through the real UI spawns Amani", function()
 	eq(me:GetAttribute("SpawnState"), "Alive")
 	eq(me:GetAttribute("CharacterId"), "Amani")
 	eq(me.Character.Humanoid.MaxHealth, 90)
+	eq(Mock.lastOutfit.HairAccessory, "133633767344128", "dressed as Amani")
 	eq(me.Character.Humanoid.JumpHeight, 8)
 	eq(screen("CharacterSelect").Enabled, false)
 	eq(screen("HUD").Enabled, true)
 	eq(screen("HUD").Vitals.HealthText.Text, "90 / 90")
 	eq(tostring(Mock.workspace.CurrentCamera.CameraType), tostring(Enum.CameraType.Custom))
-	eq(#root(me).EnergyAura:GetChildren(), 50, "aura beams")
-	eq(#Mock.workspace.QuaternityWorld.JeremiahShrine.Core.EnergyAura:GetChildren(), 84, "gem beams")
+	eq(#root(me).EnergyAura:GetChildren(), 80, "aura beams")
+	eq(#Mock.workspace.QuaternityWorld.JeremiahShrine.Core.EnergyAura:GetChildren(), 112, "gem beams")
 end)
 test("two players do not share a spawn pad", function()
 	eq((pick(other, "Kapri")), true)
@@ -323,7 +324,7 @@ test("settings toggle and apply", function()
 	for _, beam in root(me).EnergyAura:GetChildren() do
 		lit += beam.Enabled and 1 or 0
 	end
-	eq(lit, 10, "low effects draws 2 bolts and no glow")
+	eq(lit, 16, "low effects draws 2 bolts and no glow")
 	click(screen("SettingsMenu").Panel.ToggleSprint)
 	click(screen("SettingsMenu").Panel.Close)
 	eq(screen("HUD").Enabled, true)
@@ -518,16 +519,27 @@ test("launcher, air chain and slam connect", function()
 	end
 end)
 test("nobody can be held in an endless combo", function()
-	duel("Amani", "Khalil", function(a, b)
-		for _, move in styles.get("Amani").Light do
-			swing(a)
-			Mock.step(move.Length - 0.02)
+	for _, id in IDS do
+		for _, launch in { false, true } do
+			duel(id, "Khalil", function(a, b)
+				b.humanoid.Health, b.humanoid.MaxHealth = 9999, 9999
+				local before, streak, worst, quiet = 9999, 0, 0, 0
+				Mock.step(12, function(dt)
+					-- The worst case: always in reach, mixing two air hits back into the ground chain
+					a.root.CFrame = CFrame.lookAt(Vector3.new(500, 5, 0), Vector3.new(500, 5, -5))
+					combat.attack(a, "Light", launch and a.chainIndex >= #a.style.Light, launch)
+					quiet += dt
+					if b.humanoid.Health < before then
+						before, streak, quiet = b.humanoid.Health, streak + 1, 0
+						worst = math.max(worst, streak)
+					elseif not b.model:GetAttribute("Stunned") and quiet > 0.3 then
+						streak = 0
+					end
+				end)
+				assert(worst <= 16, id .. " landed " .. worst .. " in a row")
+			end)
 		end
-		local before = lost(b)
-		swing(a)
-		Mock.step(0.15)
-		eq(lost(b), before)
-	end)
+	end
 end)
 test("walls, distance and death stop hits", function()
 	duel("Kapri", "Khalil", function(a, b)
